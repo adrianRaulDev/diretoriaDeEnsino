@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
-import { DashboardSemanalResponse, VisitasEscolaMes } from '../models/api.models';
+import { ConfiguracaoPrazo, DashboardSemanalResponse, VisitasEscolaMes } from '../models/api.models';
 
 @Injectable({ providedIn: 'root' })
 export class DashboardService {
@@ -16,6 +16,18 @@ export class DashboardService {
   obterVisitasMensais(mes: number, ano: number) {
     const params = new HttpParams().set('mes', mes).set('ano', ano);
     return this.http.get<VisitasEscolaMes[]>(`${this.api}/dashboard/visitas-mensais`, { params });
+  }
+
+  obterConfiguracaoPrazo() {
+    return this.http.get<ConfiguracaoPrazo>(`${this.api}/configuracoes/prazo`);
+  }
+
+  atualizarConfiguracaoPrazo(payload: {
+    diaOffset: number;
+    horaLimite: string;
+    aplicarAosRascunhosAbertos: boolean;
+  }) {
+    return this.http.put<ConfiguracaoPrazo>(`${this.api}/configuracoes/prazo`, payload);
   }
 
   baixarIndividual(rotinaId: string, formato: 'pdf' | 'excel', nomeResponsavel: string) {

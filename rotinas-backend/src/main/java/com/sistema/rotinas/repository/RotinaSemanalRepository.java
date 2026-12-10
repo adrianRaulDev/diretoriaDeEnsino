@@ -26,4 +26,9 @@ public interface RotinaSemanalRepository extends JpaRepository<RotinaSemanal, UU
         LocalDate dataInicioSemana,
         List<StatusRotina> statuses
     );
+
+    List<RotinaSemanal> findByStatusAndDataInicioSemanaGreaterThanEqual(
+        StatusRotina status,
+        LocalDate dataInicioSemana
+    );
 }

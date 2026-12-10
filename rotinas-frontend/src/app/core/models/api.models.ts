@@ -100,3 +100,10 @@ export interface NotificacaoResponse {
   lida: boolean;
   criadoEm: string;
 }
+
+export interface ConfiguracaoPrazo {
+  diaOffset: number;
+  horaLimite: string;
+  atualizadoPorNome?: string;
+  atualizadoEm?: string;
+}

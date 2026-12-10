@@ -50,6 +50,9 @@ class RotinaServiceTest {
     @Mock
     private NotificacaoService notificacaoService;
 
+    @Mock
+    private ConfiguracaoPrazoService configuracaoPrazoService;
+
     @Spy
     private DomainMapper mapper = new DomainMapper();
 
@@ -80,6 +83,30 @@ class RotinaServiceTest {
             .build();
 
         segundaSemana = LocalDate.of(2026, 12, 7);
+    }
+
+    @Test
+    @DisplayName("Deve criar novo rascunho utilizando o prazo configurado pelo Diretor de Ensino")
+    void deveCriarRascunhoComPrazoConfiguradoPeloDiretor() {
+        LocalDateTime prazoCalculado = LocalDateTime.of(2026, 12, 4, 18, 0);
+
+        when(rotinaRepository.findByUsuarioIdAndDataInicioSemana(supervisor.getId(), segundaSemana))
+            .thenReturn(Optional.empty());
+        when(configuracaoPrazoService.calcularPrazoLimite(segundaSemana))
+            .thenReturn(prazoCalculado);
+        when(rotinaRepository.save(any(RotinaSemanal.class))).thenAnswer(inv -> {
+            RotinaSemanal r = inv.getArgument(0);
+            r.setId(UUID.randomUUID());
+            return r;
+        });
+
+        // Passa quarta-feira (09/12) e valida normalização para segunda (07/12)
+        RotinaResponse response = rotinaService.buscarOuCriarRascunho(supervisor, LocalDate.of(2026, 12, 9));
+
+        assertThat(response.dataInicioSemana()).isEqualTo(segundaSemana);
+        assertThat(response.prazoLimite()).isEqualTo(prazoCalculado);
+        assertThat(response.status()).isEqualTo(StatusRotina.RASCUNHO);
+        verify(configuracaoPrazoService).calcularPrazoLimite(segundaSemana);
     }
 
     @Test

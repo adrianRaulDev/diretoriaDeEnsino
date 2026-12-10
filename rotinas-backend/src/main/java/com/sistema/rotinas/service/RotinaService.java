@@ -14,7 +14,6 @@ import com.sistema.rotinas.repository.RotinaSemanalRepository;
 import com.sistema.rotinas.repository.UsuarioRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,10 +38,8 @@ public class RotinaService {
     private final EscolaRepository escolaRepository;
     private final UsuarioRepository usuarioRepository;
     private final NotificacaoService notificacaoService;
+    private final ConfiguracaoPrazoService configuracaoPrazoService;
     private final DomainMapper mapper;
-
-    @Value("${app.rotina.prazo-hora-segunda:12}")
-    private int prazoHoraSegunda;
 
     @Transactional(readOnly = true)
     public List<EscolaResponse> listarMinhasEscolas(Usuario usuario) {
@@ -217,7 +214,7 @@ public class RotinaService {
         RotinaSemanal nova = RotinaSemanal.builder()
             .usuario(usuario)
             .dataInicioSemana(segundaFeira)
-            .prazoLimite(segundaFeira.atTime(prazoHoraSegunda, 0))
+            .prazoLimite(configuracaoPrazoService.calcularPrazoLimite(segundaFeira))
             .status(StatusRotina.RASCUNHO)
             .build();
 

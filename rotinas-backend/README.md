@@ -17,9 +17,11 @@
 - `DATABASE_PASSWORD`: senha do Neon
 - `JWT_SECRET`: chave secreta forte com 32+ caracteres
 - `FRONTEND_URL`: `https://seu-app.vercel.app`
-- `ADMIN_EMAIL`: e-mail do administrador inicial
-- `ADMIN_SENHA`: senha forte do administrador inicial
-- `ROTINA_PRAZO_HORA`: hora limite na segunda-feira (padrão `12`)
+- `ADMIN_NOME`: nome do administrador inicial (opcional)
+- `ADMIN_EMAIL`: e-mail do administrador inicial (recomendado definir em produção)
+- `ADMIN_SENHA`: senha forte do administrador inicial (recomendado definir em produção)
+
+> O prazo semanal de entrega é configurado diretamente dentro do sistema pelo perfil **Diretor(a) de Ensino** (ou `ADMIN`) via `/api/configuracoes/prazo`.
 
 ## UptimeRobot
 Configure um monitor HTTP(s) a cada 5 ou 10 minutos apontando para:

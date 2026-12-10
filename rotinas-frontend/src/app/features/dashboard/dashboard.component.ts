@@ -31,6 +31,9 @@ import { formatarDataBr, obterSegundaFeira } from '../../core/utils/date.util';
             (ngModelChange)="alterarSemana($event)"
           />
         </label>
+        <button class="btn-ghost" (click)="abrirConfigPrazo()">
+          Configurar Prazo
+        </button>
         <button class="btn-primary" (click)="dashboardService.baixarGeral(semanaSelecionada(), 'pdf')">
           Relatório Geral (PDF)
         </button>
@@ -237,6 +240,57 @@ import { formatarDataBr, obterSegundaFeira } from '../../core/utils/date.util';
         </div>
       </div>
     }
+
+    @if (modalPrazoAberto()) {
+      <div class="modal-backdrop" (click)="modalPrazoAberto.set(false)">
+        <div class="modal" (click)="$event.stopPropagation()">
+          <div class="modal-header">
+            <h3>Configurar Prazo Semanal de Entrega</h3>
+            <button class="btn-ghost" (click)="modalPrazoAberto.set(false)">Fechar</button>
+          </div>
+
+          <div class="field">
+            <label>Dia limite em relação à semana da rotina</label>
+            <select [ngModel]="prazoDiaOffset()" (ngModelChange)="prazoDiaOffset.set(+$event)">
+              @for (op of opcoesDiaPrazo; track op.offset) {
+                <option [value]="op.offset">{{ op.label }}</option>
+              }
+            </select>
+          </div>
+
+          <div class="field">
+            <label>Horário limite</label>
+            <input
+              type="time"
+              [ngModel]="prazoHora()"
+              (ngModelChange)="prazoHora.set($event)"
+            />
+          </div>
+
+          <label class="check-row">
+            <input
+              type="checkbox"
+              [ngModel]="aplicarRascunhos()"
+              (ngModelChange)="aplicarRascunhos.set($event)"
+            />
+            Aplicar também aos rascunhos já abertos desta semana em diante
+          </label>
+
+          @if (prazoAtualizadoInfo()) {
+            <p class="muted" style="margin-top: 0.75rem; font-size: 0.82rem;">
+              {{ prazoAtualizadoInfo() }}
+            </p>
+          }
+
+          <div class="modal-actions" style="margin-top: 1rem;">
+            <button class="btn-ghost" (click)="modalPrazoAberto.set(false)">Cancelar</button>
+            <button class="btn-primary" [disabled]="salvandoPrazo()" (click)="salvarConfigPrazo()">
+              {{ salvandoPrazo() ? 'Salvando...' : 'Salvar Prazo' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    }
   `
 })
 export class DashboardComponent implements OnInit {
@@ -251,6 +305,17 @@ export class DashboardComponent implements OnInit {
     { valor: 10, nome: 'Outubro' }, { valor: 11, nome: 'Novembro' }, { valor: 12, nome: 'Dezembro' }
   ];
 
+  opcoesDiaPrazo = [
+    { offset: -3, label: 'Sexta-feira da semana anterior' },
+    { offset: -2, label: 'Sábado da semana anterior' },
+    { offset: -1, label: 'Domingo da semana anterior' },
+    { offset: 0, label: 'Segunda-feira (início da semana)' },
+    { offset: 1, label: 'Terça-feira da semana' },
+    { offset: 2, label: 'Quarta-feira da semana' },
+    { offset: 3, label: 'Quinta-feira da semana' },
+    { offset: 4, label: 'Sexta-feira da semana' }
+  ];
+
   semanaSelecionada = signal(obterSegundaFeira());
   mesSelecionado = signal(new Date().getMonth() + 1);
   anoSelecionado = signal(new Date().getFullYear());
@@ -262,6 +327,13 @@ export class DashboardComponent implements OnInit {
   filtroStatus = signal<string>('TODOS');
   buscaResponsavel = signal<string>('');
   filtroVisitas = signal<string>('');
+
+  modalPrazoAberto = signal(false);
+  prazoDiaOffset = signal(0);
+  prazoHora = signal('12:00');
+  aplicarRascunhos = signal(true);
+  prazoAtualizadoInfo = signal<string | null>(null);
+  salvandoPrazo = signal(false);
 
   entregasFiltradas = computed(() => {
     const lista = this.resumo()?.entregas ?? [];
@@ -322,6 +394,39 @@ export class DashboardComponent implements OnInit {
     this.dashboardService
       .obterVisitasMensais(this.mesSelecionado(), this.anoSelecionado())
       .subscribe((res) => this.visitas.set(res));
+  }
+
+  abrirConfigPrazo(): void {
+    this.dashboardService.obterConfiguracaoPrazo().subscribe((cfg) => {
+      this.prazoDiaOffset.set(cfg.diaOffset);
+      this.prazoHora.set(cfg.horaLimite.slice(0, 5));
+      this.aplicarRascunhos.set(true);
+      this.prazoAtualizadoInfo.set(
+        cfg.atualizadoPorNome ? `Última alteração por ${cfg.atualizadoPorNome}` : null
+      );
+      this.modalPrazoAberto.set(true);
+    });
+  }
+
+  salvarConfigPrazo(): void {
+    this.salvandoPrazo.set(true);
+    this.dashboardService
+      .atualizarConfiguracaoPrazo({
+        diaOffset: this.prazoDiaOffset(),
+        horaLimite: this.prazoHora(),
+        aplicarAosRascunhosAbertos: this.aplicarRascunhos()
+      })
+      .subscribe({
+        next: () => {
+          this.salvandoPrazo.set(false);
+          this.modalPrazoAberto.set(false);
+          alert('Prazo semanal atualizado com sucesso!');
+        },
+        error: (err) => {
+          this.salvandoPrazo.set(false);
+          alert(err.error?.message || 'Erro ao salvar configuração de prazo.');
+        }
+      });
   }
 
   liberarAtraso(rotinaId: string): void {

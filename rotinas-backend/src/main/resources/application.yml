@@ -30,8 +30,6 @@ app:
   jwt:
     secret: ${JWT_SECRET:chave-secreta-super-segura-para-dev-com-mais-de-32-chars!}
     expiration-ms: 86400000
-  rotina:
-    prazo-hora-segunda: ${ROTINA_PRAZO_HORA:12}
   seed:
     admin-nome: ${ADMIN_NOME:Administrador do Sistema}
     admin-email: ${ADMIN_EMAIL:admin@rotinas.edu.br}
