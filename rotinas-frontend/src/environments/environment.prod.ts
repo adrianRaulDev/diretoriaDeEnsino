@@ -1,4 +1,4 @@
 export const environment = {
   production: true,
-  apiUrl: 'https://sua-api.onrender.com/api'
+  apiUrl: 'https://rotinas-backend-s8b4.onrender.com'
 };
