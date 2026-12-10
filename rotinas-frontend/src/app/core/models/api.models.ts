@@ -1,0 +1,102 @@
+export type Perfil = 'ADMIN' | 'DIRETOR_ENSINO' | 'SUPERVISOR';
+export type Funcao = 'COORDENADOR' | 'SUPERVISOR';
+export type StatusRotina =
+  | 'RASCUNHO'
+  | 'ENTREGUE_NO_PRAZO'
+  | 'AGUARDANDO_LIBERACAO'
+  | 'LIBERADO_ATRASO'
+  | 'ENTREGUE_FORA_DO_PRAZO'
+  | 'PENDENTE';
+
+export type DiaSemana = 'SEGUNDA' | 'TERCA' | 'QUARTA' | 'QUINTA' | 'SEXTA';
+export type Turno = 'MATUTINO' | 'VESPERTINO';
+export type TipoAcao = 'ACOMPANHAMENTO' | 'FORMACAO' | 'PLANEJAMENTO' | 'REUNIAO';
+export type Deslocamento = 'APLICA' | 'NAO_SE_APLICA';
+export type TipoNotificacao = 'ROTINA_ENVIADA' | 'SOLICITACAO_REABERTURA' | 'REABERTURA_LIBERADA';
+
+export interface LoginResponse {
+  token: string;
+  id: string;
+  nome: string;
+  email: string;
+  perfil: Perfil;
+  funcao?: Funcao;
+}
+
+export interface EscolaResponse {
+  id: string;
+  nome: string;
+  endereco?: string;
+  ativa: boolean;
+}
+
+export interface UsuarioResponse {
+  id: string;
+  nome: string;
+  email: string;
+  perfil: Perfil;
+  funcao?: Funcao;
+  ativo: boolean;
+  escolas: EscolaResponse[];
+}
+
+export interface ItemRotaDto {
+  id?: string;
+  diaSemana: DiaSemana;
+  dataAtividade: string;
+  turno: Turno;
+  acao: TipoAcao;
+  escolaId: string | null;
+  localDescricao: string;
+  deslocamento: Deslocamento;
+  descricao: string;
+}
+
+export interface RotinaResponse {
+  id: string;
+  usuarioId: string;
+  responsavelNome: string;
+  funcao?: Funcao;
+  dataInicioSemana: string;
+  prazoLimite: string;
+  status: StatusRotina;
+  statusLabel: string;
+  justificativaAtraso?: string;
+  dataEnvio?: string;
+  dataLiberacao?: string;
+  itens: ItemRotaDto[];
+}
+
+export interface ResumoEntregaSemanal {
+  usuarioId: string;
+  responsavel: string;
+  funcao: string;
+  status: StatusRotina;
+  rotinaId: string | null;
+  dataEnvio: string | null;
+  justificativaAtraso: string | null;
+}
+
+export interface DashboardSemanalResponse {
+  totalSupervisores: number;
+  entreguesNoPrazo: number;
+  entreguesForaDoPrazo: number;
+  aguardandoLiberacao: number;
+  pendentes: number;
+  entregas: ResumoEntregaSemanal[];
+}
+
+export interface VisitasEscolaMes {
+  supervisor: string;
+  escola: string;
+  totalVisitas: number;
+}
+
+export interface NotificacaoResponse {
+  id: string;
+  rotinaId: string | null;
+  tipo: TipoNotificacao;
+  mensagem: string;
+  lida: boolean;
+  criadoEm: string;
+}
