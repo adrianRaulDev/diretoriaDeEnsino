@@ -6,180 +6,252 @@ import { interval } from 'rxjs';
 import { AuthService } from '../core/services/auth.service';
 import { NotificacaoService } from '../core/services/notificacao.service';
 import { RotinaService } from '../core/services/rotina.service';
+import { DashboardService } from '../core/services/dashboard.service';
+import { AppPreferencesService } from '../core/services/app-preferences.service';
 import { ThemeService } from '../core/services/theme.service';
 import { OfflineSyncService } from '../core/services/offline-sync.service';
 import { ToastService } from '../core/services/toast.service';
+import { SupportWidgetComponent } from '../shared/support-widget.component';
 import { NotificacaoResponse } from '../core/models/api.models';
 
 @Component({
   selector: 'app-shell',
   standalone: true,
-  imports: [CommonModule, RouterOutlet, RouterLink, RouterLinkActive, DatePipe],
+  imports: [CommonModule, RouterOutlet, RouterLink, RouterLinkActive, DatePipe, SupportWidgetComponent],
   template: `
-    <header class="topbar glass">
-      <div class="topbar-left">
-        <div class="brand-lockup">
-          <span class="brand-dot"></span>
-          <div>
-            <span class="brand">ROTINAS<span class="brand-accent">.EDU</span></span>
-            <small class="brand-sub">Diretoria de Ensino</small>
+    <div class="institutional-ribbon no-print" aria-hidden="true"></div>
+
+    <div class="app-layout" [class.sidebar-collapsed]="sidebarRecolhida()">
+      <!-- Backdrop mobile -->
+      @if (menuMobileAberto()) {
+        <div class="sidebar-backdrop no-print" (click)="menuMobileAberto.set(false)"></div>
+      }
+
+      <!-- Sidebar Institucional Azul-Marinho -->
+      <aside class="sidebar no-print" [class.mobile-open]="menuMobileAberto()">
+        <div class="sidebar-header">
+          <div class="brand-emblem-side" aria-hidden="true">
+            <svg viewBox="0 0 24 24" class="ico"><path d="M12 3 1 9l4 2.18v6L12 21l7-3.82v-6l2-1.09V17h2V9L12 3zm6.82 6L12 12.72 5.18 9 12 5.28 18.82 9zM17 15.99l-5 2.73-5-2.73v-3.72L12 15l5-2.73v3.72z"/></svg>
+          </div>
+          <div class="sidebar-brand-text">
+            <strong>Rotas Escolares</strong>
+            <small>Diretoria de Ensino</small>
           </div>
         </div>
 
-        <nav class="nav-links">
+        <div class="sidebar-section-label">{{ perfilLabel() }}</div>
+
+        <nav class="sidebar-nav" aria-label="Menu principal">
           @if (auth.hasAnyRole(['ADMIN', 'DIRETOR_ENSINO'])) {
-            <a routerLink="/dashboard" routerLinkActive="active">
+            <a routerLink="/dashboard" routerLinkActive="active" (click)="menuMobileAberto.set(false)" title="Dashboard">
               <svg viewBox="0 0 24 24" class="ico"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>
-              Dashboard
+              <span class="nav-label">Dashboard</span>
             </a>
           }
           @if (auth.hasAnyRole(['ADMIN', 'SUPERVISOR'])) {
-            <a routerLink="/minha-rotina" routerLinkActive="active">
+            <a routerLink="/minha-rotina" routerLinkActive="active" (click)="menuMobileAberto.set(false)" title="Preencher Rotina">
               <svg viewBox="0 0 24 24" class="ico"><path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V10h14v10z"/></svg>
-              Minha Rotina
+              <span class="nav-label">Preencher Rotina</span>
+            </a>
+          }
+          @if (auth.hasAnyRole(['ADMIN', 'DIRETOR_ENSINO'])) {
+            <a routerLink="/frequencia" routerLinkActive="active" (click)="menuMobileAberto.set(false)" title="Frequência de Visitas">
+              <svg viewBox="0 0 24 24" class="ico"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>
+              <span class="nav-label">Frequência de Visitas</span>
+            </a>
+            <a routerLink="/solicitacoes" routerLinkActive="active" (click)="menuMobileAberto.set(false)" title="Solicitações de Atraso">
+              <svg viewBox="0 0 24 24" class="ico"><path d="M12 2 1 21h22L12 2zm1 14h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>
+              <span class="nav-label">Solicitações de Atraso</span>
+              @if (prefs.aguardandoLiberacaoCount() > 0) {
+                <span class="sidebar-badge">{{ prefs.aguardandoLiberacaoCount() }}</span>
+              }
+            </a>
+            <a routerLink="/relatorios" routerLinkActive="active" (click)="menuMobileAberto.set(false)" title="Relatórios">
+              <svg viewBox="0 0 24 24" class="ico"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm4 18H6V4h7v5h5v11zM8 15h8v2H8v-2zm0-4h8v2H8v-2z"/></svg>
+              <span class="nav-label">Relatórios</span>
             </a>
           }
           @if (auth.hasAnyRole(['ADMIN'])) {
-            <a routerLink="/admin" routerLinkActive="active">
-              <svg viewBox="0 0 24 24" class="ico"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z"/></svg>
-              Admin
+            <a routerLink="/admin" routerLinkActive="active" (click)="menuMobileAberto.set(false)" title="Administração">
+              <svg viewBox="0 0 24 24" class="ico"><path d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.1 7.1 0 0 0-1.63-.94l-.36-2.54A.49.49 0 0 0 13.9 2h-3.8a.49.49 0 0 0-.49.42l-.36 2.54c-.58.23-1.12.54-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.71 8.48a.5.5 0 0 0 .12.64l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.39.3.6.22l2.39-.96c.5.4 1.05.72 1.63.94l.36 2.54c.05.24.25.42.49.42h3.8c.24 0 .44-.18.49-.42l.36-2.54c.58-.23 1.13-.54 1.63-.94l2.39.96c.22.08.47 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/></svg>
+              <span class="nav-label">Administração</span>
             </a>
           }
         </nav>
-      </div>
 
-      <div class="topbar-right">
-        <!-- Status de conexão / Fila offline -->
-        <button
-          type="button"
-          class="sync-pill"
-          [class.offline]="!sync.online()"
-          [class.pending]="sync.pendingCount() > 0"
-          (click)="sync.processarFila()"
-          [title]="sync.online() ? 'Conexão ativa' : 'Modo offline — dados salvos localmente'"
-        >
-          <span class="dot"></span>
-          @if (!sync.online()) {
-            Offline
-          } @else if (sync.syncing()) {
-            Sincronizando...
-          } @else if (sync.pendingCount() > 0) {
-            {{ sync.pendingCount() }} pendente(s)
-          } @else {
-            Online
-          }
-        </button>
+        <div class="sidebar-footer">
+          <div class="palette-bar" style="max-width:100%;" aria-hidden="true">
+            <span class="seg-blue"></span>
+            <span class="seg-green"></span>
+            <span class="seg-yellow"></span>
+            <span class="seg-orange"></span>
+          </div>
+          <small class="sidebar-brand-text">Secretaria de Educação</small>
+        </div>
+      </aside>
 
-        <button class="btn-icon" (click)="theme.toggle()" [title]="theme.theme() === 'dark' ? 'Tema Claro' : 'Tema Escuro'">
-          @if (theme.theme() === 'dark') {
-            <svg viewBox="0 0 24 24" class="ico"><path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0-5h0v3h0V2zm0 17h0v3h0v-3zM4.22 5.64l2.12 2.12M17.66 19.07l2.12 2.12M2 12h3m14 0h3M4.22 18.36l2.12-2.12M17.66 4.93l2.12-2.12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
-          } @else {
-            <svg viewBox="0 0 24 24" class="ico"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-          }
-        </button>
+      <!-- Área Principal -->
+      <div class="app-main-wrap">
+        <header class="topbar glass no-print">
+          <div class="topbar-bar">
+            <div class="topbar-left">
+              <button
+                type="button"
+                class="btn-icon desktop-only"
+                (click)="sidebarRecolhida.set(!sidebarRecolhida())"
+                title="Recolher / expandir menu lateral"
+              >
+                <svg viewBox="0 0 24 24" class="ico"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg>
+              </button>
+              <button
+                type="button"
+                class="btn-icon mobile-only"
+                (click)="menuMobileAberto.set(!menuMobileAberto())"
+                title="Abrir menu"
+              >
+                <svg viewBox="0 0 24 24" class="ico"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg>
+              </button>
+              <span class="topbar-title-mobile">Rotas Escolares</span>
+            </div>
 
-        <div class="notif-wrapper">
-          <button class="btn-icon" (click)="alternarPainel()" title="Notificações">
-            <svg viewBox="0 0 24 24" class="ico"><path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5a6 6 0 1 0-12 0v5l-2 2v1h16v-1l-2-2z"/></svg>
-            @if (notifService.naoLidas() > 0) {
-              <span class="badge-count">{{ notifService.naoLidas() }}</span>
-            }
-          </button>
+            <div class="topbar-right">
+              <button
+                type="button"
+                class="sync-pill"
+                [class.offline]="!sync.online()"
+                [class.pending]="sync.pendingCount() > 0"
+                (click)="sync.processarFila()"
+                [title]="sync.online() ? 'Conexão ativa' : 'Modo offline — dados salvos localmente'"
+              >
+                <span class="dot"></span>
+                @if (!sync.online()) {
+                  Offline
+                } @else if (sync.syncing()) {
+                  Sincronizando...
+                } @else if (sync.pendingCount() > 0) {
+                  {{ sync.pendingCount() }} pendente(s)
+                } @else {
+                  Conectado
+                }
+              </button>
 
-          @if (painelAberto()) {
-            <div class="notif-panel">
-              <div class="notif-header">
-                <strong>Notificações</strong>
-                <div class="notif-header-actions">
+              <button
+                type="button"
+                class="btn-icon"
+                (click)="theme.toggle()"
+                [title]="theme.theme() === 'light' ? 'Modo escuro executivo' : 'Modo claro institucional'"
+              >
+                @if (theme.theme() === 'dark') {
+                  <svg viewBox="0 0 24 24" class="ico"><path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0-5v3m0 14v3M4.22 5.64l2.12 2.12m11.32 11.31 2.12 2.12M2 12h3m14 0h3M4.22 18.36l2.12-2.12m11.32-11.31 2.12-2.12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+                } @else {
+                  <svg viewBox="0 0 24 24" class="ico"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                }
+              </button>
+
+              <div class="notif-wrapper">
+                <button type="button" class="btn-icon" (click)="alternarPainel()" title="Notificações">
+                  <svg viewBox="0 0 24 24" class="ico"><path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5a6 6 0 1 0-12 0v5l-2 2v1h16v-1l-2-2z"/></svg>
                   @if (notifService.naoLidas() > 0) {
-                    <button class="btn-link" (click)="notifService.marcarTodasComoLidas().subscribe()">Ler todas</button>
+                    <span class="badge-count">{{ notifService.naoLidas() }}</span>
                   }
-                  <button class="btn-link" (click)="painelAberto.set(false)">Fechar</button>
-                </div>
+                </button>
+
+                @if (painelAberto()) {
+                  <div class="notif-panel">
+                    <div class="notif-header">
+                      <strong>Notificações</strong>
+                      <div class="notif-header-actions">
+                        @if (notifService.naoLidas() > 0) {
+                          <button type="button" class="btn-link" (click)="notifService.marcarTodasComoLidas().subscribe()">Marcar como lidas</button>
+                        }
+                        <button type="button" class="btn-link" (click)="painelAberto.set(false)">Fechar</button>
+                      </div>
+                    </div>
+
+                    @if (notifService.lista().length === 0) {
+                      <p class="notif-empty">Nenhuma notificação recente.</p>
+                    }
+
+                    @for (n of notifService.lista(); track n.id) {
+                      <div class="notif-item" [class.unread]="!n.lida">
+                        <p class="notif-msg">{{ n.mensagem }}</p>
+                        <div class="notif-meta">
+                          <small>{{ n.criadoEm | date:'dd/MM HH:mm' }}</small>
+                          <div class="notif-actions">
+                            @if (n.tipo === 'SOLICITACAO_REABERTURA' && n.rotinaId && auth.hasAnyRole(['ADMIN', 'DIRETOR_ENSINO'])) {
+                              <button type="button" class="btn-xs btn-warning" (click)="liberarPelaNotificacao(n)">
+                                Liberar Envio com Atraso
+                              </button>
+                            }
+                            @if (!n.lida) {
+                              <button type="button" class="btn-xs btn-ghost" (click)="notifService.marcarComoLida(n.id).subscribe()">
+                                Lida
+                              </button>
+                            }
+                          </div>
+                        </div>
+                      </div>
+                    }
+                  </div>
+                }
               </div>
 
-              @if (notifService.lista().length === 0) {
-                <p class="notif-empty">Nenhuma notificação recente.</p>
-              }
+              <div class="user-divider" aria-hidden="true"></div>
 
-              @for (n of notifService.lista(); track n.id) {
-                <div class="notif-item" [class.unread]="!n.lida">
-                  <p class="notif-msg">{{ n.mensagem }}</p>
-                  <div class="notif-meta">
-                    <small>{{ n.criadoEm | date:'dd/MM HH:mm' }}</small>
-                    <div class="notif-actions">
-                      @if (n.tipo === 'SOLICITACAO_REABERTURA' && n.rotinaId && auth.hasAnyRole(['ADMIN', 'DIRETOR_ENSINO'])) {
-                        <button class="btn-xs btn-primary" (click)="liberarPelaNotificacao(n)">
-                          Liberar atraso
-                        </button>
-                      }
-                      @if (!n.lida) {
-                        <button class="btn-xs btn-ghost" (click)="notifService.marcarComoLida(n.id).subscribe()">
-                          Lida
-                        </button>
-                      }
-                    </div>
-                  </div>
-                </div>
-              }
+              <span class="user-chip">
+                <span class="avatar">{{ iniciais() }}</span>
+                <span class="user-text">
+                  <strong>{{ auth.user()?.nome }}</strong>
+                  <small>{{ perfilLabel() }}</small>
+                </span>
+              </span>
+
+              <button type="button" class="btn-ghost btn-sm" (click)="auth.logout()">Sair</button>
             </div>
-          }
-        </div>
+          </div>
+        </header>
 
-        <span class="user-chip">
-          <span class="avatar">{{ iniciais() }}</span>
-          <span class="user-text">
-            <strong>{{ auth.user()?.nome }}</strong>
-            <small>{{ perfilLabel() }}</small>
-          </span>
-        </span>
-        <button class="btn-ghost btn-sm" (click)="auth.logout()">Sair</button>
+        <main class="main-content">
+          <router-outlet />
+        </main>
       </div>
-    </header>
+    </div>
 
-    <main class="container">
-      <router-outlet />
-    </main>
-
-    <!-- Navegação flutuante mobile (inspirada no VOLT.FIT) -->
-    <nav class="mobile-nav glass">
-      @if (auth.hasAnyRole(['ADMIN', 'DIRETOR_ENSINO'])) {
-        <a routerLink="/dashboard" routerLinkActive="active">
-          <svg viewBox="0 0 24 24" class="ico"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>
-          <span>Dashboard</span>
-        </a>
-      }
-      @if (auth.hasAnyRole(['ADMIN', 'SUPERVISOR'])) {
-        <a routerLink="/minha-rotina" routerLinkActive="active">
-          <svg viewBox="0 0 24 24" class="ico"><path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V10h14v10z"/></svg>
-          <span>Rotina</span>
-        </a>
-      }
-      @if (auth.hasAnyRole(['ADMIN'])) {
-        <a routerLink="/admin" routerLinkActive="active">
-          <svg viewBox="0 0 24 24" class="ico"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z"/></svg>
-          <span>Admin</span>
-        </a>
-      }
-    </nav>
+    <app-support-widget />
   `
 })
 export class ShellComponent implements OnInit {
   auth = inject(AuthService);
   notifService = inject(NotificacaoService);
+  prefs = inject(AppPreferencesService);
   theme = inject(ThemeService);
   sync = inject(OfflineSyncService);
+  private dashboardService = inject(DashboardService);
   private rotinaService = inject(RotinaService);
   private toast = inject(ToastService);
   private destroyRef = inject(DestroyRef);
 
   painelAberto = signal(false);
+  sidebarRecolhida = signal(false);
+  menuMobileAberto = signal(false);
 
   ngOnInit(): void {
     this.notifService.carregarContagem();
+    this.atualizarPendenciasAtraso();
     interval(60_000)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.notifService.carregarContagem());
+      .subscribe(() => {
+        this.notifService.carregarContagem();
+        this.atualizarPendenciasAtraso();
+      });
+  }
+
+  private atualizarPendenciasAtraso(): void {
+    if (!this.auth.hasAnyRole(['ADMIN', 'DIRETOR_ENSINO'])) return;
+    this.dashboardService.obterResumoSemanal(this.prefs.semana()).subscribe({
+      next: (r) => this.prefs.aguardandoLiberacaoCount.set(r.aguardandoLiberacao),
+      error: () => {}
+    });
   }
 
   iniciais(): string {
@@ -195,8 +267,10 @@ export class ShellComponent implements OnInit {
   perfilLabel(): string {
     const p = this.auth.perfil();
     if (p === 'DIRETOR_ENSINO') return 'Diretor(a) de Ensino';
-    if (p === 'SUPERVISOR') return this.auth.user()?.funcao ?? 'Supervisor';
-    return 'Administrador';
+    if (p === 'SUPERVISOR') {
+      return this.auth.user()?.funcao === 'COORDENADOR' ? 'Coordenador' : 'Supervisor';
+    }
+    return 'Administração';
   }
 
   alternarPainel(): void {
@@ -212,7 +286,8 @@ export class ShellComponent implements OnInit {
     this.rotinaService.liberarAtraso(n.rotinaId).subscribe({
       next: () => {
         if (!n.lida) this.notifService.marcarComoLida(n.id).subscribe();
-        this.toast.success('Envio em atraso liberado com sucesso!');
+        this.atualizarPendenciasAtraso();
+        this.toast.success('Envio com atraso liberado.');
       },
       error: (err) => this.toast.error(err.error?.message || 'Erro ao liberar envio.')
     });

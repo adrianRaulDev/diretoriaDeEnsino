@@ -9,5 +9,6 @@ public record UsuarioUpdateRequest(
     @NotBlank String nome,
     @NotNull Perfil perfil,
     Funcao funcao,
+    String divisao,
     @NotNull Boolean ativo
 ) {}

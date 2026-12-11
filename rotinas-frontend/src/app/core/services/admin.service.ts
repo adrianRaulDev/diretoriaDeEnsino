@@ -25,6 +25,7 @@ export class AdminService {
     senha: string;
     perfil: Perfil;
     funcao?: Funcao | null;
+    divisao?: string | null;
     escolasIds?: string[];
   }) {
     return this.http.post<UsuarioResponse>(`${this.base}/usuarios`, payload);
@@ -34,6 +35,7 @@ export class AdminService {
     nome: string;
     perfil: Perfil;
     funcao?: Funcao | null;
+    divisao?: string | null;
     ativo: boolean;
   }) {
     return this.http.put<UsuarioResponse>(`${this.base}/usuarios/${usuarioId}`, payload);

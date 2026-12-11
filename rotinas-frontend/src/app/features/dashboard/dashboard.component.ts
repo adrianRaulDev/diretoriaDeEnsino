@@ -3,296 +3,402 @@ import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DashboardService } from '../../core/services/dashboard.service';
 import { RotinaService } from '../../core/services/rotina.service';
+import { AppPreferencesService } from '../../core/services/app-preferences.service';
 import { ToastService } from '../../core/services/toast.service';
 import {
   DashboardSemanalResponse,
   RotinaResponse,
-  StatusRotina,
-  VisitasEscolaMes
+  StatusRotina
 } from '../../core/models/api.models';
-import { formatarDataBr, obterSegundaFeira } from '../../core/utils/date.util';
+import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/date.util';
 
 @Component({
   selector: 'app-dashboard',
   standalone: true,
   imports: [CommonModule, FormsModule, DatePipe],
   template: `
-    <div class="page-header">
-      <div>
-        <h2>Dashboard de Entregas</h2>
-        <p class="muted">Semana iniciada em {{ formatarDataBr(semanaSelecionada()) }}</p>
-      </div>
-
-      <div class="toolbar">
-        <label class="inline-label">
-          <span>Semana:</span>
-          <input
-            type="date"
-            [ngModel]="semanaSelecionada()"
-            (ngModelChange)="alterarSemana($event)"
-          />
-        </label>
-        <button class="btn-ghost" (click)="abrirConfigPrazo()">
-          ⏱ Configurar Prazo
-        </button>
-        <button class="btn-primary" (click)="dashboardService.baixarGeral(semanaSelecionada(), 'pdf')">
-          PDF Geral
-        </button>
-        <button class="btn-success" (click)="dashboardService.baixarGeral(semanaSelecionada(), 'excel')">
-          Excel Geral
-        </button>
-      </div>
-    </div>
-
-    <!-- Bento Grid com SVG Progress Ring (inspirado no VOLT.FIT) -->
-    @if (resumo(); as r) {
-      <div class="bento-hero">
-        <div class="card ring-card">
-          <div class="ring-wrap">
-            <svg viewBox="0 0 120 120" class="progress-ring">
-              <circle cx="60" cy="60" r="50" class="ring-track" />
-              <circle
-                cx="60"
-                cy="60"
-                r="50"
-                class="ring-fill"
-                [attr.stroke-dasharray]="circumference"
-                [attr.stroke-dashoffset]="ringOffset()"
-              />
-            </svg>
-            <div class="ring-center">
-              <strong>{{ taxaEntrega() }}%</strong>
-              <small>Entregues</small>
-            </div>
-          </div>
-          <div class="ring-meta">
-            <h3>Adesão Semanal</h3>
-            <p class="muted">
-              {{ r.entreguesNoPrazo + r.entreguesForaDoPrazo }} de {{ r.totalSupervisores }}
-              supervisores/coordenadores entregaram nesta semana.
-            </p>
-            <div class="legend-row">
-              <span class="leg"><i class="dot-green"></i> {{ r.entreguesNoPrazo }} no prazo</span>
-              <span class="leg"><i class="dot-red"></i> {{ r.entreguesForaDoPrazo }} atraso</span>
-              <span class="leg"><i class="dot-gray"></i> {{ r.pendentes }} pendentes</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="kpi-grid-bento">
-          <div class="kpi-card kpi-green" (click)="filtroStatus.set('ENTREGUE_NO_PRAZO')">
-            <span class="kpi-label">Entregues no Prazo</span>
-            <strong class="kpi-value">{{ r.entreguesNoPrazo }}</strong>
-          </div>
-          <div class="kpi-card kpi-red" (click)="filtroStatus.set('ENTREGUE_FORA_DO_PRAZO')">
-            <span class="kpi-label">Fora do Prazo</span>
-            <strong class="kpi-value">{{ r.entreguesForaDoPrazo }}</strong>
-          </div>
-          <div class="kpi-card kpi-amber" (click)="filtroStatus.set('AGUARDANDO_LIBERACAO')">
-            <span class="kpi-label">Aguardando Liberação</span>
-            <strong class="kpi-value">{{ r.aguardandoLiberacao }}</strong>
-          </div>
-          <div class="kpi-card kpi-gray" (click)="filtroStatus.set('PENDENTE')">
-            <span class="kpi-label">Restam Entregar</span>
-            <strong class="kpi-value">{{ r.pendentes }}</strong>
-          </div>
-        </div>
-      </div>
-    }
-
-    <section class="card">
-      <div class="section-header">
+    <div class="no-print">
+      <div class="page-header">
         <div>
-          <h3>Rotinas da Semana</h3>
-          <div class="filter-pills">
-            @for (op of statusFiltros; track op.valor) {
-              <button
-                type="button"
-                class="pill"
-                [class.active]="filtroStatus() === op.valor"
-                (click)="filtroStatus.set(op.valor)"
-              >
-                {{ op.label }}
-              </button>
-            }
-          </div>
-        </div>
-
-        <div class="filters">
-          <input
-            type="text"
-            placeholder="Buscar responsável..."
-            [ngModel]="buscaResponsavel()"
-            (ngModelChange)="buscaResponsavel.set($event)"
-          />
-        </div>
-      </div>
-
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Responsável</th>
-              <th>Função</th>
-              <th>Status</th>
-              <th>Data Envio</th>
-              <th>Justificativa</th>
-              <th>Ações</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (item of entregasFiltradas(); track item.usuarioId) {
-              <tr>
-                <td><strong>{{ item.responsavel }}</strong></td>
-                <td>{{ item.funcao || '-' }}</td>
-                <td>
-                  <span class="status-badge" [attr.data-status]="item.status">
-                    {{ labelStatus(item.status) }}
-                  </span>
-                </td>
-                <td>{{ item.dataEnvio ? (item.dataEnvio | date:'dd/MM/yyyy HH:mm') : '-' }}</td>
-                <td class="justificativa-col">{{ item.justificativaAtraso || '-' }}</td>
-                <td class="actions-col">
-                  @if (item.rotinaId) {
-                    <button class="btn-xs btn-ghost" (click)="verDetalhes(item.rotinaId)">Ver</button>
-                  }
-                  @if (item.rotinaId && (item.status === 'ENTREGUE_NO_PRAZO' || item.status === 'ENTREGUE_FORA_DO_PRAZO')) {
-                    <button class="btn-xs btn-primary" (click)="dashboardService.baixarIndividual(item.rotinaId, 'pdf', item.responsavel)">
-                      PDF
-                    </button>
-                    <button class="btn-xs btn-success" (click)="dashboardService.baixarIndividual(item.rotinaId, 'excel', item.responsavel)">
-                      Excel
-                    </button>
-                  }
-                  @if (item.rotinaId && (item.status === 'AGUARDANDO_LIBERACAO' || item.status === 'RASCUNHO')) {
-                    <button class="btn-xs btn-warning" (click)="liberarAtraso(item.rotinaId)">
-                      Liberar Atraso
-                    </button>
-                  }
-                </td>
-              </tr>
-            } @empty {
-              <tr>
-                <td colspan="6" class="empty-cell">Nenhum registro encontrado para os filtros aplicados.</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <section class="card">
-      <div class="section-header">
-        <div>
-          <h3>Visitas Mensais às Escolas Vinculadas</h3>
-          <p class="muted" style="margin:0.2rem 0 0;font-size:0.84rem;">
-            Acompanhamento de cobertura mensal por escola destinada
+          <span class="eyebrow">PAINEL DA DIRETORIA DE ENSINO</span>
+          <h2>Entregas da Semana</h2>
+          <p class="subtitle">
+            Semana de <strong>{{ formatarDataBr(semanaSelecionada()) }}</strong> a <strong>{{ formatarDataBr(sextaSemana()) }}</strong>
           </p>
         </div>
-        <div class="filters">
+
+        <div class="toolbar">
           <input
-            type="text"
-            placeholder="Filtrar supervisor ou escola..."
-            [ngModel]="filtroVisitas()"
-            (ngModelChange)="filtroVisitas.set($event)"
+            type="date"
+            class="date-compact"
+            [ngModel]="semanaSelecionada()"
+            (ngModelChange)="alterarSemana($event)"
+            title="Selecionar semana"
           />
-          <select [ngModel]="mesSelecionado()" (ngModelChange)="alterarMes($event)">
-            @for (m of meses; track m.valor) {
-              <option [ngValue]="m.valor">{{ m.nome }}</option>
+
+          <select
+            class="select-divisao"
+            [ngModel]="filtroDivisao()"
+            (ngModelChange)="filtroDivisao.set($event)"
+            aria-label="Filtrar por divisão"
+          >
+            <option value="TODAS">Todas</option>
+            @for (div of divisoesDisponiveis(); track div) {
+              <option [value]="div">{{ div }}</option>
             }
           </select>
-          <input
-            type="number"
-            class="year-input"
-            [ngModel]="anoSelecionado()"
-            (ngModelChange)="alterarAno($event)"
-          />
+
+          <button type="button" class="btn-ghost" (click)="abrirConfigPrazo()" title="Configurar prazo semanal">
+            <svg viewBox="0 0 24 24" class="ico"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"/></svg>
+            Prazo
+          </button>
+
+          <button type="button" class="btn-primary" (click)="modalGeralAberto.set(true)">
+            <svg viewBox="0 0 24 24" class="ico"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm4 18H6V4h7v5h5v11z"/></svg>
+            Relatório Geral Consolidado
+          </button>
         </div>
       </div>
 
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Supervisor / Coordenador</th>
-              <th>Escola Destinada</th>
-              <th style="width: 220px;">Frequência no Mês</th>
-              <th style="width: 90px;">Visitas</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (v of visitasFiltradas(); track v.supervisor + v.escola) {
-              <tr>
-                <td><strong>{{ v.supervisor }}</strong></td>
-                <td>{{ v.escola }}</td>
-                <td>
-                  <div class="mini-bar">
-                    <div
-                      class="mini-bar-fill"
-                      [class.zero]="v.totalVisitas === 0"
-                      [style.width.%]="larguraBarraVisita(v.totalVisitas)"
-                    ></div>
-                  </div>
-                </td>
-                <td>
-                  <strong [class.text-danger]="v.totalVisitas === 0">
-                    {{ v.totalVisitas }}
-                  </strong>
-                </td>
-              </tr>
-            } @empty {
-              <tr>
-                <td colspan="4" class="empty-cell">Nenhum vínculo de escola cadastrado.</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-    </section>
+      <!-- 4 KPI Cards (Azul, Verde, Laranja, Amarelo) -->
+      <div class="kpi-row-4">
+        <div class="kpi-stat kpi-blue" [class.kpi-active]="filtroStatus() === 'TODOS'" (click)="filtroStatus.set('TODOS')">
+          <div class="kpi-icon kpi-icon-blue">
+            <svg viewBox="0 0 24 24" class="ico"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>
+          </div>
+          <div>
+            <strong class="kpi-num">{{ kpis().equipe }}</strong>
+            <span class="kpi-sub">Equipe</span>
+          </div>
+        </div>
 
+        <div class="kpi-stat kpi-green" [class.kpi-active]="filtroStatus() === 'ENTREGUE_NO_PRAZO'" (click)="filtroStatus.set('ENTREGUE_NO_PRAZO')">
+          <div class="kpi-icon kpi-icon-green">
+            <svg viewBox="0 0 24 24" class="ico"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>
+          </div>
+          <div>
+            <strong class="kpi-num">{{ kpis().noPrazo }}</strong>
+            <span class="kpi-sub">Entregues no Prazo</span>
+          </div>
+        </div>
+
+        <div class="kpi-stat kpi-orange" [class.kpi-active]="filtroStatus() === 'ENTREGUE_FORA_DO_PRAZO'" (click)="filtroStatus.set('ENTREGUE_FORA_DO_PRAZO')">
+          <div class="kpi-icon kpi-icon-orange">
+            <svg viewBox="0 0 24 24" class="ico"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>
+          </div>
+          <div>
+            <strong class="kpi-num">{{ kpis().comAtraso }}</strong>
+            <span class="kpi-sub">Fora do Prazo (Com Atraso)</span>
+          </div>
+        </div>
+
+        <div class="kpi-stat kpi-yellow" [class.kpi-active]="filtroStatus() === 'PENDENTE'" (click)="filtroStatus.set('PENDENTE')">
+          <div class="kpi-icon kpi-icon-yellow">
+            <svg viewBox="0 0 24 24" class="ico"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"/></svg>
+          </div>
+          <div>
+            <strong class="kpi-num">{{ kpis().pendentes }}</strong>
+            <span class="kpi-sub">Restam na Semana</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Gráficos lado a lado -->
+      <div class="charts-grid">
+        <section class="card chart-card">
+          <div class="chart-card-head">
+            <div>
+              <h3>Distribuição das entregas</h3>
+              <p class="muted chart-sub">Comparativo semanal por situação de entrega</p>
+            </div>
+            <span class="chart-badge">{{ kpis().equipe }} responsáveis</span>
+          </div>
+
+          <div class="bar-chart-wrap">
+            <svg viewBox="0 0 560 232" class="bar-chart-svg" role="img" aria-label="Distribuição das entregas">
+              @for (tick of yTicks(); track tick.valor) {
+                <line x1="42" [attr.y1]="tick.y" x2="540" [attr.y2]="tick.y" class="chart-grid-line" />
+                <text x="34" [attr.y]="tick.y + 4" text-anchor="end" class="chart-axis-text">{{ tick.valor }}</text>
+              }
+              <line x1="42" y1="24" x2="42" y2="192" class="chart-axis-line" />
+              <line x1="42" y1="192" x2="540" y2="192" class="chart-axis-line" />
+
+              <rect x="76" [attr.y]="barY(kpis().noPrazo)" width="124" [attr.height]="barH(kpis().noPrazo)" rx="6" fill="#16A34A" class="chart-bar" />
+              <text x="138" [attr.y]="barY(kpis().noPrazo) - 7" text-anchor="middle" class="chart-val-text">{{ kpis().noPrazo }}</text>
+              <text x="138" y="214" text-anchor="middle" class="chart-axis-text">No Prazo</text>
+
+              <rect x="228" [attr.y]="barY(kpis().comAtraso)" width="124" [attr.height]="barH(kpis().comAtraso)" rx="6" fill="#EA580C" class="chart-bar" />
+              <text x="290" [attr.y]="barY(kpis().comAtraso) - 7" text-anchor="middle" class="chart-val-text">{{ kpis().comAtraso }}</text>
+              <text x="290" y="214" text-anchor="middle" class="chart-axis-text">Com Atraso</text>
+
+              <rect x="380" [attr.y]="barY(kpis().pendentes)" width="124" [attr.height]="barH(kpis().pendentes)" rx="6" fill="#EAB308" class="chart-bar" />
+              <text x="442" [attr.y]="barY(kpis().pendentes) - 7" text-anchor="middle" class="chart-val-text">{{ kpis().pendentes }}</text>
+              <text x="442" y="214" text-anchor="middle" class="chart-axis-text">Pendentes</text>
+            </svg>
+          </div>
+        </section>
+
+        <section class="card chart-card">
+          <div class="chart-card-head">
+            <div>
+              <h3>Proporção</h3>
+              <p class="muted chart-sub">Taxa geral de conclusão da semana</p>
+            </div>
+          </div>
+
+          <div class="donut-wrap">
+            <div class="donut-box">
+              <svg viewBox="0 0 180 180" class="donut-svg" role="img" aria-label="Proporção das entregas">
+                <circle cx="90" cy="90" r="62" class="donut-track" />
+                @for (seg of donutSegments(); track seg.label) {
+                  @if (seg.dash > 0) {
+                    <circle
+                      cx="90"
+                      cy="90"
+                      r="62"
+                      fill="none"
+                      [attr.stroke]="seg.color"
+                      stroke-width="22"
+                      [attr.stroke-dasharray]="seg.dash + ' ' + donutCirc"
+                      [attr.stroke-dashoffset]="seg.offset"
+                    />
+                  }
+                }
+              </svg>
+              <div class="donut-center">
+                <strong>{{ taxaEntrega() }}%</strong>
+                <small>Entregues</small>
+              </div>
+            </div>
+
+            <div class="donut-legend">
+              <span class="leg"><i class="dot-green"></i> No Prazo ({{ kpis().noPrazo }})</span>
+              <span class="leg"><i class="dot-orange"></i> Com Atraso ({{ kpis().comAtraso }})</span>
+              <span class="leg"><i class="dot-yellow"></i> Pendentes ({{ kpis().pendentes }})</span>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Tabela: Coordenadores e Supervisores -->
+      <section class="card">
+        <div class="section-header">
+          <div>
+            <h3>Coordenadores e Supervisores</h3>
+            <p class="muted table-sub">Clique em Relatório para pré-visualizar em A4 paisagem ou baixar em PDF/Excel</p>
+          </div>
+          <div class="filters">
+            <input
+              type="text"
+              placeholder="Buscar nome..."
+              [ngModel]="buscaResponsavel()"
+              (ngModelChange)="buscaResponsavel.set($event)"
+            />
+            <select [ngModel]="filtroStatus()" (ngModelChange)="filtroStatus.set($event)">
+              <option value="TODOS">Todos</option>
+              <option value="ENTREGUE_NO_PRAZO">No prazo</option>
+              <option value="ENTREGUE_FORA_DO_PRAZO">Com atraso</option>
+              <option value="AGUARDANDO_LIBERACAO">Aguardando Liberação</option>
+              <option value="PENDENTE">Pendentes</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Nome</th>
+                <th>Função</th>
+                <th>Divisão</th>
+                <th>Status</th>
+                <th>Envio</th>
+                <th style="text-align:right;">Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of entregasFiltradas(); track item.usuarioId) {
+                <tr>
+                  <td><strong>{{ item.responsavel }}</strong></td>
+                  <td>{{ labelFuncao(item.funcao) }}</td>
+                  <td>
+                    @if (item.divisao) {
+                      <span class="divisao-badge">{{ item.divisao }}</span>
+                    } @else {
+                      <span class="muted">—</span>
+                    }
+                  </td>
+                  <td>
+                    <span class="status-badge" [attr.data-status]="item.status">
+                      {{ labelStatus(item.status) }}
+                    </span>
+                  </td>
+                  <td class="tabular">{{ item.dataEnvio ? (item.dataEnvio | date:'dd/MM/yyyy HH:mm') : '—' }}</td>
+                  <td>
+                    <div class="actions-col" style="justify-content:flex-end;">
+                      @if (item.rotinaId && (item.status === 'AGUARDANDO_LIBERACAO' || item.status === 'RASCUNHO')) {
+                        <button type="button" class="btn-xs btn-warning" (click)="liberarAtraso(item.rotinaId)">
+                          Liberar
+                        </button>
+                      }
+                      @if (item.rotinaId && (item.status === 'ENTREGUE_NO_PRAZO' || item.status === 'ENTREGUE_FORA_DO_PRAZO')) {
+                        <button type="button" class="btn-xs btn-ghost" (click)="abrirRelatorioIndividual(item.rotinaId)">
+                          Relatório
+                        </button>
+                      } @else {
+                        <button type="button" class="btn-xs btn-ghost" disabled title="Disponível após o envio">Relatório</button>
+                      }
+                    </div>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="6" class="empty-cell">Nenhum responsável encontrado.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- Modal Relatório Individual (com impressão A4 Paisagem + PDF/Excel do servidor) -->
     @if (rotinaDetalhe(); as det) {
       <div class="modal-backdrop" (click)="rotinaDetalhe.set(null)">
-        <div class="modal modal-lg" (click)="$event.stopPropagation()">
-          <div class="modal-header">
-            <h3>{{ det.responsavelNome }} — Semana {{ formatarDataBr(det.dataInicioSemana) }}</h3>
-            <button class="btn-ghost" (click)="rotinaDetalhe.set(null)">Fechar</button>
+        <div class="modal modal-lg print-report-dialog" (click)="$event.stopPropagation()">
+          <div class="modal-header no-print">
+            <div>
+              <span class="eyebrow">RELATÓRIO INDIVIDUAL</span>
+              <h3>{{ det.responsavelNome }} — Semana {{ formatarDataBr(det.dataInicioSemana) }}</h3>
+            </div>
+            <button type="button" class="btn-ghost btn-sm" (click)="rotinaDetalhe.set(null)">Fechar</button>
           </div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Dia / Data</th>
-                  <th>Turno</th>
-                  <th>Ação</th>
-                  <th>Local</th>
-                  <th>Desloc.</th>
-                  <th>Descrição</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (it of det.itens; track it.diaSemana + it.turno) {
+
+          <div class="print-sheet">
+            <div class="print-meta-grid">
+              <div><span class="muted">Responsável:</span> <strong>{{ det.responsavelNome }}</strong></div>
+              <div><span class="muted">Função:</span> <strong>{{ labelFuncao(det.funcao) }}</strong></div>
+              <div><span class="muted">Semana:</span> <strong>{{ formatarDataBr(det.dataInicioSemana) }} a {{ formatarDataBr(somarDias(det.dataInicioSemana, 4)) }}</strong></div>
+              <div><span class="muted">Enviado em:</span> <strong>{{ det.dataEnvio ? (det.dataEnvio | date:'dd/MM/yyyy HH:mm') : '—' }}</strong></div>
+              <div style="grid-column: 1 / -1;">
+                <span class="status-badge" [attr.data-status]="det.status">{{ labelStatus(det.status) }}</span>
+              </div>
+            </div>
+
+            @if (det.justificativaAtraso) {
+              <div class="alert alert-warning">
+                <strong>Justificativa de atraso:</strong> {{ det.justificativaAtraso }}
+              </div>
+            }
+
+            <div class="table-wrap">
+              <table>
+                <thead>
                   <tr>
-                    <td>{{ it.diaSemana }} ({{ formatarDataBr(it.dataAtividade) }})</td>
-                    <td>{{ it.turno }}</td>
-                    <td>{{ it.acao }}</td>
-                    <td>{{ it.localDescricao }}</td>
-                    <td>{{ it.deslocamento === 'APLICA' ? 'Aplica' : 'Não se aplica' }}</td>
-                    <td>{{ it.descricao }}</td>
+                    <th>Dia / Data</th>
+                    <th>Turno</th>
+                    <th>Ação</th>
+                    <th>Local</th>
+                    <th>Deslocamento</th>
+                    <th>Descrição</th>
                   </tr>
-                }
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  @for (it of det.itens; track it.diaSemana + it.turno) {
+                    <tr class="print-avoid-break">
+                      <td><strong>{{ it.diaSemana }}</strong><br /><small class="muted">{{ formatarDataBr(it.dataAtividade) }}</small></td>
+                      <td>{{ it.turno === 'MATUTINO' ? 'Matutino' : 'Vespertino' }}</td>
+                      <td>{{ it.acao }}</td>
+                      <td>{{ it.localDescricao }}</td>
+                      <td>{{ it.deslocamento === 'APLICA' ? 'APLICA' : 'NÃO SE APLICA' }}</td>
+                      <td>{{ it.descricao }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="modal-actions no-print" style="margin-top:1.25rem;justify-content:flex-end;">
+            <button type="button" class="btn-success" (click)="dashboardService.baixarIndividual(det.id, 'excel', det.responsavelNome)">
+              Baixar Excel
+            </button>
+            <button type="button" class="btn-ghost" (click)="dashboardService.baixarIndividual(det.id, 'pdf', det.responsavelNome)">
+              Baixar PDF (Servidor)
+            </button>
+            <button type="button" class="btn-primary" (click)="imprimir()">
+              Imprimir / PDF (A4 Paisagem)
+            </button>
           </div>
         </div>
       </div>
     }
 
+    <!-- Modal Relatório Geral Consolidado -->
+    @if (modalGeralAberto()) {
+      <div class="modal-backdrop" (click)="modalGeralAberto.set(false)">
+        <div class="modal modal-lg print-report-dialog" (click)="$event.stopPropagation()">
+          <div class="modal-header no-print">
+            <div>
+              <span class="eyebrow">CONSOLIDADO SEMANAL</span>
+              <h3>Relatório Geral Consolidado</h3>
+              <p class="subtitle">Semana de {{ formatarDataBr(semanaSelecionada()) }} a {{ formatarDataBr(sextaSemana()) }}</p>
+            </div>
+            <button type="button" class="btn-ghost btn-sm" (click)="modalGeralAberto.set(false)">Fechar</button>
+          </div>
+
+          <div class="print-sheet">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Responsável</th>
+                    <th>Função</th>
+                    <th>Divisão</th>
+                    <th>Status</th>
+                    <th>Enviado em</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (item of entregasPorDivisao(); track item.usuarioId) {
+                    <tr class="print-avoid-break">
+                      <td><strong>{{ item.responsavel }}</strong></td>
+                      <td>{{ labelFuncao(item.funcao) }}</td>
+                      <td>{{ item.divisao || '—' }}</td>
+                      <td><span class="status-badge" [attr.data-status]="item.status">{{ labelStatus(item.status) }}</span></td>
+                      <td class="tabular">{{ item.dataEnvio ? (item.dataEnvio | date:'dd/MM/yyyy HH:mm') : '—' }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="modal-actions no-print" style="margin-top:1.25rem;justify-content:flex-end;">
+            <button type="button" class="btn-success" (click)="dashboardService.baixarGeral(semanaSelecionada(), 'excel')">
+              Exportar Excel
+            </button>
+            <button type="button" class="btn-ghost" (click)="dashboardService.baixarGeral(semanaSelecionada(), 'pdf')">
+              Baixar PDF (Servidor)
+            </button>
+            <button type="button" class="btn-primary" (click)="imprimir()">
+              Imprimir / PDF (A4 Paisagem)
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+
+    <!-- Modal Configurar Prazo -->
     @if (modalPrazoAberto()) {
-      <div class="modal-backdrop" (click)="modalPrazoAberto.set(false)">
+      <div class="modal-backdrop no-print" (click)="modalPrazoAberto.set(false)">
         <div class="modal" (click)="$event.stopPropagation()">
           <div class="modal-header">
-            <h3>Configurar Prazo Semanal de Entrega</h3>
-            <button class="btn-ghost" (click)="modalPrazoAberto.set(false)">Fechar</button>
+            <div>
+              <span class="eyebrow">DIRETORIA DE ENSINO</span>
+              <h3>Configurar Prazo Semanal de Entrega</h3>
+            </div>
+            <button type="button" class="btn-ghost btn-sm" (click)="modalPrazoAberto.set(false)">Fechar</button>
           </div>
 
           <div class="field">
@@ -318,9 +424,9 @@ import { formatarDataBr, obterSegundaFeira } from '../../core/utils/date.util';
             <p class="muted" style="margin-top: 0.75rem; font-size: 0.82rem;">{{ prazoAtualizadoInfo() }}</p>
           }
 
-          <div class="modal-actions" style="margin-top: 1rem;">
-            <button class="btn-ghost" (click)="modalPrazoAberto.set(false)">Cancelar</button>
-            <button class="btn-primary" [disabled]="salvandoPrazo()" (click)="salvarConfigPrazo()">
+          <div class="modal-actions" style="margin-top: 1.25rem;justify-content:flex-end;">
+            <button type="button" class="btn-ghost" (click)="modalPrazoAberto.set(false)">Cancelar</button>
+            <button type="button" class="btn-primary" [disabled]="salvandoPrazo()" (click)="salvarConfigPrazo()">
               {{ salvandoPrazo() ? 'Salvando...' : 'Salvar Prazo' }}
             </button>
           </div>
@@ -332,25 +438,12 @@ import { formatarDataBr, obterSegundaFeira } from '../../core/utils/date.util';
 export class DashboardComponent implements OnInit {
   dashboardService = inject(DashboardService);
   private rotinaService = inject(RotinaService);
+  private prefs = inject(AppPreferencesService);
   private toast = inject(ToastService);
 
   formatarDataBr = formatarDataBr;
-  readonly circumference = 2 * Math.PI * 50;
-
-  statusFiltros = [
-    { valor: 'TODOS', label: 'Todos' },
-    { valor: 'ENTREGUE_NO_PRAZO', label: 'No Prazo' },
-    { valor: 'ENTREGUE_FORA_DO_PRAZO', label: 'Fora do Prazo' },
-    { valor: 'AGUARDANDO_LIBERACAO', label: 'Aguardando Liberação' },
-    { valor: 'PENDENTE', label: 'Pendentes' }
-  ];
-
-  meses = [
-    { valor: 1, nome: 'Janeiro' }, { valor: 2, nome: 'Fevereiro' }, { valor: 3, nome: 'Março' },
-    { valor: 4, nome: 'Abril' }, { valor: 5, nome: 'Maio' }, { valor: 6, nome: 'Junho' },
-    { valor: 7, nome: 'Julho' }, { valor: 8, nome: 'Agosto' }, { valor: 9, nome: 'Setembro' },
-    { valor: 10, nome: 'Outubro' }, { valor: 11, nome: 'Novembro' }, { valor: 12, nome: 'Dezembro' }
-  ];
+  somarDias = somarDias;
+  readonly donutCirc = 2 * Math.PI * 62;
 
   opcoesDiaPrazo = [
     { offset: -3, label: 'Sexta-feira da semana anterior' },
@@ -363,17 +456,14 @@ export class DashboardComponent implements OnInit {
     { offset: 4, label: 'Sexta-feira da semana' }
   ];
 
-  semanaSelecionada = signal(obterSegundaFeira());
-  mesSelecionado = signal(new Date().getMonth() + 1);
-  anoSelecionado = signal(new Date().getFullYear());
-
+  semanaSelecionada = this.prefs.semana;
   resumo = signal<DashboardSemanalResponse | null>(null);
-  visitas = signal<VisitasEscolaMes[]>([]);
   rotinaDetalhe = signal<RotinaResponse | null>(null);
+  modalGeralAberto = signal(false);
 
+  filtroDivisao = signal<string>('TODAS');
   filtroStatus = signal<string>('TODOS');
   buscaResponsavel = signal<string>('');
-  filtroVisitas = signal<string>('');
 
   modalPrazoAberto = signal(false);
   prazoDiaOffset = signal(0);
@@ -382,23 +472,79 @@ export class DashboardComponent implements OnInit {
   prazoAtualizadoInfo = signal<string | null>(null);
   salvandoPrazo = signal(false);
 
+  sextaSemana = computed(() => somarDias(this.semanaSelecionada(), 4));
+
+  divisoesDisponiveis = computed(() => {
+    const lista = this.resumo()?.entregas ?? [];
+    const set = new Set<string>();
+    for (const e of lista) {
+      if (e.divisao && e.divisao.trim()) set.add(e.divisao.trim());
+    }
+    return [...set].sort();
+  });
+
+  entregasPorDivisao = computed(() => {
+    const lista = this.resumo()?.entregas ?? [];
+    const div = this.filtroDivisao();
+    if (div === 'TODAS') return lista;
+    return lista.filter((e) => e.divisao === div);
+  });
+
+  kpis = computed(() => {
+    const lista = this.entregasPorDivisao();
+    const noPrazo = lista.filter((e) => e.status === 'ENTREGUE_NO_PRAZO').length;
+    const comAtraso = lista.filter((e) => e.status === 'ENTREGUE_FORA_DO_PRAZO').length;
+    const pendentes = lista.length - noPrazo - comAtraso;
+    return { equipe: lista.length, noPrazo, comAtraso, pendentes };
+  });
+
   taxaEntrega = computed(() => {
-    const r = this.resumo();
-    if (!r || r.totalSupervisores === 0) return 0;
-    return Math.round(((r.entreguesNoPrazo + r.entreguesForaDoPrazo) / r.totalSupervisores) * 100);
+    const k = this.kpis();
+    if (k.equipe === 0) return 0;
+    return Math.round(((k.noPrazo + k.comAtraso) / k.equipe) * 100);
   });
 
-  ringOffset = computed(() => {
-    return this.circumference * (1 - this.taxaEntrega() / 100);
+  yMax = computed(() => {
+    const k = this.kpis();
+    return Math.max(4, k.noPrazo, k.comAtraso, k.pendentes);
   });
 
-  maxVisitas = computed(() => {
-    const max = Math.max(...this.visitas().map((v) => v.totalVisitas), 1);
-    return max;
+  yTicks = computed(() => {
+    const max = this.yMax();
+    const steps = 4;
+    const ticks: { valor: number; y: number }[] = [];
+    for (let i = 0; i <= steps; i++) {
+      const valor = Math.round((max / steps) * i);
+      const y = 192 - (i / steps) * 156;
+      ticks.push({ valor, y });
+    }
+    return ticks;
+  });
+
+  donutSegments = computed(() => {
+    const k = this.kpis();
+    const total = k.noPrazo + k.comAtraso + k.pendentes;
+    if (total === 0) return [];
+
+    const gap = 4;
+    const raw = [
+      { label: 'No Prazo', value: k.noPrazo, color: '#16A34A' },
+      { label: 'Com Atraso', value: k.comAtraso, color: '#EA580C' },
+      { label: 'Pendentes', value: k.pendentes, color: '#EAB308' }
+    ].filter((s) => s.value > 0);
+
+    let acumulado = 0;
+    return raw.map((s) => {
+      const fullDash = (s.value / total) * this.donutCirc;
+      const dash = raw.length > 1 ? Math.max(2, fullDash - gap) : fullDash;
+      const offset = -acumulado;
+      acumulado += fullDash;
+      return { ...s, dash, offset };
+    });
   });
 
   entregasFiltradas = computed(() => {
-    const lista = this.resumo()?.entregas ?? [];
+    const lista = this.entregasPorDivisao();
     const status = this.filtroStatus();
     const termo = this.buscaResponsavel().trim().toLowerCase();
 
@@ -407,30 +553,23 @@ export class DashboardComponent implements OnInit {
       const bateStatus =
         status === 'TODOS' ||
         (status === 'PENDENTE'
-          ? e.status === 'PENDENTE' || e.status === 'RASCUNHO' || e.status === 'LIBERADO_ATRASO'
+          ? e.status === 'PENDENTE' || e.status === 'RASCUNHO' || e.status === 'LIBERADO_ATRASO' || e.status === 'AGUARDANDO_LIBERACAO'
           : e.status === status);
       return bateNome && bateStatus;
     });
   });
 
-  visitasFiltradas = computed(() => {
-    const termo = this.filtroVisitas().trim().toLowerCase();
-    return this.visitas().filter(
-      (v) =>
-        !termo ||
-        v.supervisor.toLowerCase().includes(termo) ||
-        v.escola.toLowerCase().includes(termo)
-    );
-  });
-
   ngOnInit(): void {
     this.carregarResumo();
-    this.carregarVisitas();
   }
 
-  larguraBarraVisita(total: number): number {
-    if (total === 0) return 4;
-    return Math.min(100, Math.round((total / this.maxVisitas()) * 100));
+  barH(valor: number): number {
+    if (valor <= 0) return 0;
+    return Math.max(6, (valor / this.yMax()) * 156);
+  }
+
+  barY(valor: number): number {
+    return 192 - this.barH(valor);
   }
 
   alterarSemana(data: string): void {
@@ -439,28 +578,19 @@ export class DashboardComponent implements OnInit {
     this.carregarResumo();
   }
 
-  alterarMes(mes: number): void {
-    this.mesSelecionado.set(Number(mes));
-    this.carregarVisitas();
-  }
-
-  alterarAno(ano: number): void {
-    if (ano >= 2020 && ano <= 2100) {
-      this.anoSelecionado.set(Number(ano));
-      this.carregarVisitas();
-    }
-  }
-
   carregarResumo(): void {
-    this.dashboardService
-      .obterResumoSemanal(this.semanaSelecionada())
-      .subscribe((res) => this.resumo.set(res));
+    this.dashboardService.obterResumoSemanal(this.semanaSelecionada()).subscribe((res) => {
+      this.resumo.set(res);
+      this.prefs.aguardandoLiberacaoCount.set(res.aguardandoLiberacao);
+    });
   }
 
-  carregarVisitas(): void {
-    this.dashboardService
-      .obterVisitasMensais(this.mesSelecionado(), this.anoSelecionado())
-      .subscribe((res) => this.visitas.set(res));
+  abrirRelatorioIndividual(rotinaId: string): void {
+    this.rotinaService.buscarPorId(rotinaId).subscribe((res) => this.rotinaDetalhe.set(res));
+  }
+
+  imprimir(): void {
+    window.print();
   }
 
   abrirConfigPrazo(): void {
@@ -500,24 +630,26 @@ export class DashboardComponent implements OnInit {
     if (!confirm('Confirmar liberação de envio em atraso para esta rotina?')) return;
     this.rotinaService.liberarAtraso(rotinaId).subscribe({
       next: () => {
-        this.toast.success('Envio em atraso liberado e supervisor notificado.');
+        this.toast.success('Envio com atraso liberado.');
         this.carregarResumo();
       },
       error: (err) => this.toast.error(err.error?.message || 'Erro ao liberar envio.')
     });
   }
 
-  verDetalhes(rotinaId: string): void {
-    this.rotinaService.buscarPorId(rotinaId).subscribe((res) => this.rotinaDetalhe.set(res));
+  labelFuncao(funcao: string | null | undefined): string {
+    if (funcao === 'COORDENADOR') return 'Coordenador';
+    if (funcao === 'SUPERVISOR') return 'Supervisor';
+    return funcao || '—';
   }
 
   labelStatus(status: StatusRotina): string {
     const mapa: Record<StatusRotina, string> = {
       ENTREGUE_NO_PRAZO: 'Entregue no Prazo',
-      ENTREGUE_FORA_DO_PRAZO: 'Entregue Fora do Prazo',
-      AGUARDANDO_LIBERACAO: 'Aguardando Liberação',
+      ENTREGUE_FORA_DO_PRAZO: 'Entregue Fora do Prazo (Com Atraso)',
+      AGUARDANDO_LIBERACAO: 'Aguardando Liberação de Atraso',
       LIBERADO_ATRASO: 'Liberado (Atraso)',
-      RASCUNHO: 'Rascunho',
+      RASCUNHO: 'Pendente',
       PENDENTE: 'Pendente'
     };
     return mapa[status] ?? status;

@@ -68,6 +68,7 @@ public class AdminService {
             .senhaHash(passwordEncoder.encode(req.senha()))
             .perfil(req.perfil())
             .funcao(req.perfil() == Perfil.SUPERVISOR ? req.funcao() : null)
+            .divisao(req.divisao() != null && !req.divisao().isBlank() ? req.divisao().trim() : null)
             .ativo(true)
             .escolasVinculadas(escolas)
             .build();
@@ -87,6 +88,7 @@ public class AdminService {
         usuario.setNome(req.nome().trim());
         usuario.setPerfil(req.perfil());
         usuario.setFuncao(req.perfil() == Perfil.SUPERVISOR ? req.funcao() : null);
+        usuario.setDivisao(req.divisao() != null && !req.divisao().isBlank() ? req.divisao().trim() : null);
         usuario.setAtivo(req.ativo());
 
         return mapper.toUsuarioResponse(usuarioRepository.save(usuario));
@@ -169,6 +171,7 @@ public class AdminService {
             .senhaHash(passwordEncoder.encode(req.senha()))
             .perfilSolicitado(req.perfilSolicitado())
             .funcaoSolicitada(req.perfilSolicitado() == Perfil.SUPERVISOR ? req.funcaoSolicitada() : null)
+            .divisaoSolicitada(req.divisaoSolicitada() != null && !req.divisaoSolicitada().isBlank() ? req.divisaoSolicitada().trim() : null)
             .observacao(req.observacao() != null ? req.observacao().trim() : null)
             .status(StatusSolicitacao.PENDENTE)
             .criadoEm(LocalDateTime.now(ZONE_BR))
@@ -207,6 +210,7 @@ public class AdminService {
             .senhaHash(sol.getSenhaHash())
             .perfil(sol.getPerfilSolicitado())
             .funcao(sol.getFuncaoSolicitada())
+            .divisao(sol.getDivisaoSolicitada())
             .ativo(true)
             .escolasVinculadas(escolas)
             .build();
@@ -252,6 +256,7 @@ public class AdminService {
             s.getEmail(),
             s.getPerfilSolicitado(),
             s.getFuncaoSolicitada(),
+            s.getDivisaoSolicitada(),
             s.getObservacao(),
             s.getStatus(),
             s.getMotivoRecusa(),

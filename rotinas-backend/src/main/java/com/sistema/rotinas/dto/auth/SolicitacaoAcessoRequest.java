@@ -13,5 +13,6 @@ public record SolicitacaoAcessoRequest(
     @NotBlank @Size(min = 6, message = "A senha deve ter pelo menos 6 caracteres.") String senha,
     @NotNull Perfil perfilSolicitado,
     Funcao funcaoSolicitada,
+    String divisaoSolicitada,
     String observacao
 ) {}

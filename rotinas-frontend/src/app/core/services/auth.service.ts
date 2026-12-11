@@ -35,9 +35,17 @@ export class AuthService {
     senha: string;
     perfilSolicitado: Perfil;
     funcaoSolicitada?: Funcao | null;
+    divisaoSolicitada?: string | null;
     observacao?: string;
   }) {
     return this.http.post<{ message: string }>(`${environment.apiUrl}/auth/solicitar-acesso`, payload);
+  }
+
+  alterarSenha(senhaAtual: string, novaSenha: string) {
+    return this.http.patch<{ message: string }>(`${environment.apiUrl}/auth/alterar-senha`, {
+      senhaAtual,
+      novaSenha
+    });
   }
 
   logout(): void {

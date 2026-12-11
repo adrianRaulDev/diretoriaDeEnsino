@@ -12,6 +12,7 @@ public record UsuarioResponse(
     String email,
     Perfil perfil,
     Funcao funcao,
+    String divisao,
     Boolean ativo,
     Set<EscolaResponse> escolas
 ) {}

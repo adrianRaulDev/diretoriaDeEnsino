@@ -13,6 +13,7 @@ public record SolicitacaoAcessoResponse(
     String email,
     Perfil perfilSolicitado,
     Funcao funcaoSolicitada,
+    String divisaoSolicitada,
     String observacao,
     StatusSolicitacao status,
     String motivoRecusa,

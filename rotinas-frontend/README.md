@@ -1,9 +1,8 @@
-# Rotinas Web v2 (Angular 19 + PWA + Offline-First)
+# Rotinas Web v6 — Sidebar Institucional + Protótipo Lovable Integrado
 
-## Novidades inspiradas no VOLT.FIT
-- **Design System Dark/Light** com Bento Grid, anel circular SVG de adesão semanal, barras visuais de visitas mensais e navegação mobile flutuante
-- **PWA Instalável** (`manifest.webmanifest`, `ngsw-config.json` e ícones 192/512)
-- **Resiliência Offline-First:** auto-save local e fila FIFO de sincronização para preenchimento em escolas sem sinal
-- **Login com 2 abas:** Entrar + Solicitar Acesso
-- **Painel Admin em 4 abas:** Usuários (ativar/inativar/resetar senha/vincular escolas), Escolas, Solicitações de Acesso e Configuração SMTP dinâmica com presets e teste de envio
-- **Proxy da API na Vercel:** `vercel.json` encaminhando `/api/:path*` para o Render e `environment.prod.ts` usando `apiUrl: '/api'`
+## Evoluções incluídas
+- **Navegação em Sidebar Institucional Azul-Marinho (`#0C2340`)** retrátil no desktop e drawer no mobile, com contador de solicitações de atraso pendentes
+- **Novas páginas dedicadas:** `Frequência de Visitas` (`/frequencia`), `Solicitações de Atraso` (`/solicitacoes`) e `Relatórios` (`/relatorios`) com pré-visualização e impressão **A4 Paisagem** (`@media print`)
+- **Paleta Formal (Azul, Verde, Amarelo, Laranja)** com tipografia **Sora + IBM Plex Sans** e alternância Claro Institucional / Escuro Executivo
+- **Matriz de Vinculação de Escolas** e edição inline de Divisão no painel Admin, além da aba **Prazo Semanal & Meta**
+- **Widget Flutuante de Suporte** para alterar a própria senha (`PATCH /api/auth/alterar-senha`), reportar bugs e enviar sugestões

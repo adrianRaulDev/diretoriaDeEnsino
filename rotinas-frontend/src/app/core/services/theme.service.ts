@@ -1,7 +1,7 @@
 import { Injectable, effect, signal } from '@angular/core';
 
-export type ThemeMode = 'dark' | 'light';
-const THEME_KEY = 'rotinas_theme';
+export type ThemeMode = 'light' | 'dark';
+const THEME_KEY = 'rotinas_theme_v5';
 
 @Injectable({ providedIn: 'root' })
 export class ThemeService {
@@ -16,12 +16,12 @@ export class ThemeService {
   }
 
   toggle(): void {
-    this.theme.update((t) => (t === 'dark' ? 'light' : 'dark'));
+    this.theme.update((t) => (t === 'light' ? 'dark' : 'light'));
   }
 
   private loadInitial(): ThemeMode {
     const saved = localStorage.getItem(THEME_KEY);
-    if (saved === 'dark' || saved === 'light') return saved;
-    return 'dark';
+    if (saved === 'light' || saved === 'dark') return saved;
+    return 'light';
   }
 }

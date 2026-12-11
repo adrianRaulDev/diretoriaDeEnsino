@@ -36,6 +36,7 @@ public class DomainMapper {
             usuario.getEmail(),
             usuario.getPerfil(),
             usuario.getFuncao(),
+            usuario.getDivisao(),
             usuario.getAtivo(),
             escolas
         );

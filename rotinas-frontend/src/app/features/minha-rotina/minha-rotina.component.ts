@@ -38,22 +38,12 @@ interface DiaConfig {
   template: `
     <div class="page-header">
       <div>
-        <h2>Minha Rotina Semanal</h2>
-        <p class="muted">
-          Responsável: <strong>{{ auth.user()?.nome }}</strong>
-          @if (auth.user()?.funcao) { ({{ auth.user()?.funcao }}) }
-        </p>
+        <span class="eyebrow">PLANEJAMENTO SEMANAL</span>
+        <h2>Rotina Semanal</h2>
+        <p class="subtitle">Segunda a sexta-feira · 2 turnos por dia</p>
       </div>
 
       <div class="toolbar">
-        <label class="inline-label">
-          <span>Semana:</span>
-          <input
-            type="date"
-            [ngModel]="semanaSelecionada()"
-            (ngModelChange)="mudarSemana($event)"
-          />
-        </label>
         @if (!bloqueado()) {
           <button type="button" class="btn-ghost" (click)="copiarSemanaAnterior()">
             Copiar Semana Anterior
@@ -63,40 +53,65 @@ interface DiaConfig {
     </div>
 
     @if (rotina(); as r) {
-      <div class="status-banner" [attr.data-status]="r.status">
-        <div>
-          <strong>Status: {{ r.statusLabel }}</strong>
-          <span class="sep">|</span>
-          <span>Prazo limite: {{ r.prazoLimite | date:'dd/MM/yyyy HH:mm' }}</span>
-          @if (r.status === 'LIBERADO_ATRASO') {
-            <p class="banner-note">
-              Envio liberado pelo Diretor de Ensino. Ao concluir, a rotina será registrada como entregue fora do prazo.
-            </p>
-          }
-          @if (r.status === 'AGUARDANDO_LIBERACAO') {
-            <p class="banner-note">
-              Solicitação enviada. Aguarde a liberação do Diretor de Ensino.
-            </p>
-          }
+      <!-- Card Resumo (inspirado no protótipo do Lovable) -->
+      <section class="card routine-summary-grid">
+        <div class="field" style="margin:0;">
+          <label>Período / Semana</label>
+          <input
+            type="date"
+            [ngModel]="semanaSelecionada()"
+            (ngModelChange)="mudarSemana($event)"
+          />
+          <small class="muted">{{ formatarDataBr(r.dataInicioSemana) }} a {{ formatarDataBr(somarDias(r.dataInicioSemana, 4)) }}</small>
         </div>
-        <div class="banner-progress">
-          <span>{{ turnosCompletos() }}/10 turnos</span>
-          <div class="mini-bar" style="width:120px;">
-            <div class="mini-bar-fill" [style.width.%]="turnosCompletos() * 10"></div>
-          </div>
-        </div>
-      </div>
 
-      <div class="day-tabs">
+        <div class="field" style="margin:0;">
+          <label>Responsável</label>
+          <input [value]="auth.user()?.nome || ''" readonly />
+        </div>
+
+        <div class="field" style="margin:0;">
+          <label>Prazo Limite</label>
+          <input [value]="(r.prazoLimite | date:'dd/MM/yyyy HH:mm') || ''" readonly />
+        </div>
+
+        <div class="field" style="margin:0;">
+          <label>Status da Semana</label>
+          <div style="padding-top:0.4rem;">
+            <span class="status-badge" [attr.data-status]="r.status">{{ r.statusLabel }}</span>
+          </div>
+          <small class="muted">{{ turnosCompletos() }}/10 turnos preenchidos</small>
+        </div>
+      </section>
+
+      @if (r.status === 'LIBERADO_ATRASO') {
+        <div class="alert alert-info">
+          A Diretoria de Ensino liberou seu envio. Ao concluir, a rotina será registrada como <strong>Entregue Fora do Prazo</strong>.
+        </div>
+      }
+      @if (r.status === 'AGUARDANDO_LIBERACAO') {
+        <div class="alert alert-warning">
+          Solicitação de reabertura enviada. Aguarde a liberação da Diretoria de Ensino.
+        </div>
+      }
+
+      <div class="day-tabs" role="tablist">
         @for (dia of dias; track dia.codigo; let i = $index) {
           <button
             type="button"
+            role="tab"
             class="day-tab"
             [class.active]="diaAtivo() === i"
-            [class.complete]="diaCompleto(i)"
+            [class.complete]="turnosNoDia(i) === 2"
+            [class.partial]="turnosNoDia(i) === 1"
             (click)="diaAtivo.set(i)"
           >
-            {{ dia.label }}
+            <div class="day-tab-top">
+              <span>{{ dia.label }}</span>
+              <span class="day-pill" [class.done]="turnosNoDia(i) === 2" [class.mid]="turnosNoDia(i) === 1">
+                {{ turnosNoDia(i) }}/2
+              </span>
+            </div>
             <small>{{ formatarDataBr(somarDias(r.dataInicioSemana, dia.offset)) }}</small>
           </button>
         }
@@ -108,13 +123,16 @@ interface DiaConfig {
             <div class="card turno-card" [formGroupName]="turnoIdx">
               <div class="turno-header">
                 <div>
-                  <h3>
-                    {{ dias[diaAtivo()].label }} —
-                    {{ itens.at(turnoIdx).get('turno')?.value === 'MATUTINO' ? 'Matutino' : 'Vespertino' }}
+                  <span
+                    class="shift-badge"
+                    [class.shift-morning]="itens.at(turnoIdx).get('turno')?.value === 'MATUTINO'"
+                    [class.shift-afternoon]="itens.at(turnoIdx).get('turno')?.value === 'VESPERTINO'"
+                  >
+                    {{ itens.at(turnoIdx).get('turno')?.value === 'MATUTINO' ? '☀ Matutino' : '🌇 Vespertino' }}
+                  </span>
+                  <h3 style="margin-top:0.35rem;">
+                    {{ dias[diaAtivo()].label }} · {{ formatarDataBr(itens.at(turnoIdx).get('dataAtividade')?.value) }}
                   </h3>
-                  <small class="muted">
-                    {{ formatarDataBr(itens.at(turnoIdx).get('dataAtividade')?.value) }}
-                  </small>
                 </div>
                 @if (!bloqueado() && turnoIdx > 0) {
                   <button type="button" class="btn-xs btn-ghost" (click)="copiarTurnoAnterior(turnoIdx)">
@@ -134,26 +152,18 @@ interface DiaConfig {
                 </div>
 
                 <div class="field">
-                  <label>Deslocamento *</label>
-                  <select formControlName="deslocamento">
-                    <option value="APLICA">APLICA</option>
-                    <option value="NAO_SE_APLICA">NÃO SE APLICA</option>
+                  <label>Escola Vinculada</label>
+                  <select
+                    [value]="itens.at(turnoIdx).get('escolaId')?.value ?? 'OUTRO'"
+                    [disabled]="bloqueado()"
+                    (change)="aoSelecionarEscola(turnoIdx, $any($event.target).value)"
+                  >
+                    <option value="OUTRO">-- Outro local --</option>
+                    @for (esc of escolas(); track esc.id) {
+                      <option [value]="esc.id">{{ esc.nome }}</option>
+                    }
                   </select>
                 </div>
-              </div>
-
-              <div class="field">
-                <label>Escola Vinculada (ou Outro Local)</label>
-                <select
-                  [value]="itens.at(turnoIdx).get('escolaId')?.value ?? 'OUTRO'"
-                  [disabled]="bloqueado()"
-                  (change)="aoSelecionarEscola(turnoIdx, $any($event.target).value)"
-                >
-                  <option value="OUTRO">-- Outro local (digitar abaixo) --</option>
-                  @for (esc of escolas(); track esc.id) {
-                    <option [value]="esc.id">{{ esc.nome }}</option>
-                  }
-                </select>
               </div>
 
               <div class="field">
@@ -166,9 +176,23 @@ interface DiaConfig {
               </div>
 
               <div class="field">
+                <label>Deslocamento (Rota) *</label>
+                <div class="radio-group-row">
+                  <label class="radio-pill" [class.selected]="itens.at(turnoIdx).get('deslocamento')?.value === 'APLICA'">
+                    <input type="radio" formControlName="deslocamento" value="APLICA" />
+                    <span>APLICA</span>
+                  </label>
+                  <label class="radio-pill" [class.selected]="itens.at(turnoIdx).get('deslocamento')?.value === 'NAO_SE_APLICA'">
+                    <input type="radio" formControlName="deslocamento" value="NAO_SE_APLICA" />
+                    <span>NÃO SE APLICA</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="field" style="margin-bottom:0;">
                 <label>Descrição do que será desenvolvido * (mín. 10 caracteres)</label>
                 <textarea
-                  rows="4"
+                  rows="3"
                   formControlName="descricao"
                   placeholder="Descreva as atividades planejadas para este turno..."
                 ></textarea>
@@ -180,11 +204,11 @@ interface DiaConfig {
           }
         </div>
 
-        <div class="form-footer card">
+        <div class="form-footer card sticky-footer">
           <div class="progress-text">
-            Turnos completos: <strong>{{ turnosCompletos() }} / 10</strong>
+            Turnos completos: <strong class="tabular">{{ turnosCompletos() }} / 10</strong>
             @if (!sync.online()) {
-              <small class="muted"> · Modo offline ativo (rascunho salvo no aparelho)</small>
+              <small class="muted"> · Modo offline ativo (salvo localmente)</small>
             }
           </div>
 
@@ -194,7 +218,7 @@ interface DiaConfig {
                 Salvar Rascunho
               </button>
               <button type="button" class="btn-primary" [disabled]="salvando()" (click)="enviarRotina()">
-                {{ r.status === 'LIBERADO_ATRASO' ? 'Enviar com Atraso' : 'Enviar Rotina Semanal' }}
+                {{ r.status === 'LIBERADO_ATRASO' ? 'Enviar Rotina (Com Atraso)' : 'Enviar Rotina Semanal' }}
               </button>
             </div>
           }
@@ -206,11 +230,14 @@ interface DiaConfig {
       <div class="modal-backdrop">
         <div class="modal">
           <div class="modal-header">
-            <h3>Prazo Encerrado — Solicitar Reabertura</h3>
+            <div>
+              <span class="eyebrow">PRAZO SEMANAL EXPIRADO</span>
+              <h3>Solicitar Reabertura de Entrega</h3>
+            </div>
           </div>
           <p class="muted">
-            O prazo de entrega desta semana já expirou. Informe uma justificativa para que o
-            Diretor(a) de Ensino receba a notificação e libere o envio em atraso.
+            O prazo para envio desta rotina terminou. Informe uma justificativa para que a
+            Diretoria de Ensino libere o envio em atraso.
           </p>
 
           <div class="field">
@@ -222,7 +249,7 @@ interface DiaConfig {
             ></textarea>
           </div>
 
-          <div class="modal-actions">
+          <div class="modal-actions" style="justify-content:flex-end;">
             <button type="button" class="btn-ghost" (click)="modalReaberturaAberto.set(false)">
               Cancelar
             </button>
@@ -232,7 +259,7 @@ interface DiaConfig {
               [disabled]="justificativaCtrl.invalid || salvando()"
               (click)="confirmarSolicitacaoReabertura()"
             >
-              Enviar Solicitação ao Diretor
+              Solicitar Reabertura
             </button>
           </div>
         </div>
@@ -396,10 +423,10 @@ export class MinhaRotinaComponent implements OnInit {
     grupo.patchValue({ escolaId: valor, localDescricao: esc?.nome ?? '' });
   }
 
-  diaCompleto(diaIndex: number): boolean {
-    const m = this.itens.at(diaIndex * 2);
-    const v = this.itens.at(diaIndex * 2 + 1);
-    return !!m?.valid && !!v?.valid;
+  turnosNoDia(diaIndex: number): number {
+    const m = this.itens.at(diaIndex * 2)?.valid ? 1 : 0;
+    const v = this.itens.at(diaIndex * 2 + 1)?.valid ? 1 : 0;
+    return m + v;
   }
 
   turnosCompletos(): number {
@@ -419,7 +446,6 @@ export class MinhaRotinaComponent implements OnInit {
       return;
     }
 
-    // Resiliência offline (fila FIFO inspirada no VOLT.FIT)
     if (!this.sync.online()) {
       this.sync.enfileirarRascunho(r.id, r.dataInicioSemana, itensPreenchidos);
       this.toast.warning('Sem internet: rascunho enfileirado para sincronizar automaticamente.');
@@ -503,7 +529,7 @@ export class MinhaRotinaComponent implements OnInit {
         this.salvando.set(false);
         this.modalReaberturaAberto.set(false);
         this.carregarSemana();
-        this.toast.success('Solicitação de reabertura enviada ao Diretor de Ensino.');
+        this.toast.success('Solicitação de reabertura enviada à Diretoria de Ensino.');
       },
       error: (err) => {
         this.salvando.set(false);

@@ -41,6 +41,9 @@ public class Usuario implements UserDetails {
     @Column(length = 30)
     private Funcao funcao;
 
+    @Column(length = 80)
+    private String divisao;
+
     @Builder.Default
     @Column(nullable = false)
     private Boolean ativo = true;

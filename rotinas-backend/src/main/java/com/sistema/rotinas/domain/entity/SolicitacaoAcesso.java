@@ -39,6 +39,9 @@ public class SolicitacaoAcesso {
     @Column(name = "funcao_solicitada", length = 30)
     private Funcao funcaoSolicitada;
 
+    @Column(name = "divisao_solicitada", length = 80)
+    private String divisaoSolicitada;
+
     @Column(columnDefinition = "TEXT")
     private String observacao;
 

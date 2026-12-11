@@ -18,6 +18,7 @@ public interface DashboardRepository extends JpaRepository<RotinaSemanal, UUID> 
             u.id AS usuarioId,
             u.nome AS responsavel,
             u.funcao AS funcao,
+            u.divisao AS divisao,
             COALESCE(r.status, 'PENDENTE') AS status,
             r.id AS rotinaId,
             r.data_envio AS dataEnvio,

@@ -37,6 +37,7 @@ export interface UsuarioResponse {
   email: string;
   perfil: Perfil;
   funcao?: Funcao;
+  divisao?: string | null;
   ativo: boolean;
   escolas: EscolaResponse[];
 }
@@ -47,6 +48,7 @@ export interface SolicitacaoAcessoResponse {
   email: string;
   perfilSolicitado: Perfil;
   funcaoSolicitada?: Funcao;
+  divisaoSolicitada?: string | null;
   observacao?: string;
   status: StatusSolicitacao;
   motivoRecusa?: string;
@@ -99,6 +101,7 @@ export interface ResumoEntregaSemanal {
   usuarioId: string;
   responsavel: string;
   funcao: string;
+  divisao?: string | null;
   status: StatusRotina;
   rotinaId: string | null;
   dataEnvio: string | null;

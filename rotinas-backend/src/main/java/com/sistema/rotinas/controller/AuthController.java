@@ -1,11 +1,15 @@
 package com.sistema.rotinas.controller;
 
 import com.sistema.rotinas.domain.entity.Usuario;
+import com.sistema.rotinas.dto.auth.AlterarSenhaRequest;
 import com.sistema.rotinas.dto.auth.LoginRequest;
 import com.sistema.rotinas.dto.auth.LoginResponse;
 import com.sistema.rotinas.dto.auth.SolicitacaoAcessoRequest;
+import com.sistema.rotinas.exception.BusinessException;
+import com.sistema.rotinas.repository.UsuarioRepository;
 import com.sistema.rotinas.security.JwtService;
 import com.sistema.rotinas.service.AdminService;
+import jakarta.persistence.EntityNotFoundException;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -13,6 +17,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -25,6 +31,8 @@ public class AuthController {
     private final AuthenticationManager authenticationManager;
     private final JwtService jwtService;
     private final AdminService adminService;
+    private final UsuarioRepository usuarioRepository;
+    private final PasswordEncoder passwordEncoder;
 
     @PostMapping("/login")
     public ResponseEntity<LoginResponse> login(@RequestBody @Valid LoginRequest request) {
@@ -51,5 +59,22 @@ public class AuthController {
         adminService.registrarSolicitacaoAcesso(request);
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(Map.of("message", "Solicitação registrada! Aguarde a aprovação do administrador."));
+    }
+
+    @PatchMapping("/alterar-senha")
+    public ResponseEntity<Map<String, String>> alterarPropriaSenha(
+        @RequestBody @Valid AlterarSenhaRequest request,
+        @AuthenticationPrincipal Usuario principal
+    ) {
+        Usuario usuario = usuarioRepository.findById(principal.getId())
+            .orElseThrow(() -> new EntityNotFoundException("Usuário não encontrado."));
+
+        if (!passwordEncoder.matches(request.senhaAtual(), usuario.getSenhaHash())) {
+            throw new BusinessException("A senha atual informada está incorreta.");
+        }
+
+        usuario.setSenhaHash(passwordEncoder.encode(request.novaSenha()));
+        usuarioRepository.save(usuario);
+        return ResponseEntity.ok(Map.of("message", "Senha alterada com sucesso."));
     }
 }

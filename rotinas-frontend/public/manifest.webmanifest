@@ -1,8 +1,8 @@
 {
   "name": "Diretoria de Ensino — Gestão de Rotinas",
   "short_name": "Rotinas",
-  "theme_color": "#0f172a",
-  "background_color": "#090d16",
+  "theme_color": "#0C2340",
+  "background_color": "#F4F6FA",
   "display": "standalone",
   "scope": "/",
   "start_url": "/",
