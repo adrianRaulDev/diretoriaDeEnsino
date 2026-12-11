@@ -7,6 +7,7 @@ import { AppPreferencesService } from '../../core/services/app-preferences.servi
 import { ToastService } from '../../core/services/toast.service';
 import { RotinaHistoricoModalComponent } from '../../shared/rotina-historico-modal.component';
 import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal.component';
+import { ActionMenuComponent, ActionMenuItem } from '../../shared/action-menu.component';
 import {
   DashboardSemanalResponse,
   ResumoEntregaSemanal,
@@ -23,7 +24,8 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
     FormsModule,
     DatePipe,
     RotinaHistoricoModalComponent,
-    PdfPreviewModalComponent
+    PdfPreviewModalComponent,
+    ActionMenuComponent
   ],
   template: `
     <div class="no-print">
@@ -251,30 +253,12 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
                     </div>
                   </td>
                   <td class="tabular">{{ item.dataEnvio ? (item.dataEnvio | date:'dd/MM/yyyy HH:mm') : '—' }}</td>
-                  <td>
-                    <div class="actions-col" style="justify-content:flex-end;">
-                      @if (item.rotinaId && item.statusEdicao === 'AGUARDANDO_APROVACAO') {
-                        <button type="button" class="btn-xs btn-success" (click)="aprovarEdicao(item)">Aprovar Edição</button>
-                        <button type="button" class="btn-xs btn-warning" (click)="recusarEdicao(item)">Recusar</button>
-                      }
-                      @if (item.rotinaId && (item.status === 'AGUARDANDO_LIBERACAO' || item.status === 'RASCUNHO')) {
-                        <button type="button" class="btn-xs btn-warning" (click)="liberarAtraso(item.rotinaId)">
-                          Liberar
-                        </button>
-                      }
-                      @if (item.rotinaId && item.editada) {
-                        <button type="button" class="btn-xs btn-ghost" (click)="abrirHistorico(item)">
-                          Histórico
-                        </button>
-                      }
-                      @if (item.rotinaId && (item.status === 'ENTREGUE_NO_PRAZO' || item.status === 'ENTREGUE_FORA_DO_PRAZO')) {
-                        <button type="button" class="btn-xs btn-ghost" (click)="abrirRelatorioIndividual(item.rotinaId)">
-                          Relatório
-                        </button>
-                      } @else {
-                        <button type="button" class="btn-xs btn-ghost" disabled title="Disponível após o envio">Relatório</button>
-                      }
-                    </div>
+                  <td style="text-align:right;">
+                    <app-action-menu
+                      [items]="acoesDashboard(item)"
+                      [disabled]="acoesDashboard(item).length === 0"
+                      (action)="executarAcaoDashboard(item, $event)"
+                    />
                   </td>
                 </tr>
               } @empty {
@@ -665,6 +649,65 @@ export class DashboardComponent implements OnInit {
       this.resumo.set(res);
       this.prefs.aguardandoLiberacaoCount.set((res.aguardandoLiberacao ?? 0) + (res.aguardandoEdicao ?? 0));
     });
+  }
+
+  acoesDashboard(item: ResumoEntregaSemanal): ActionMenuItem[] {
+    if (!item.rotinaId) return [];
+    const lista: ActionMenuItem[] = [];
+    const entregue = item.status === 'ENTREGUE_NO_PRAZO' || item.status === 'ENTREGUE_FORA_DO_PRAZO';
+
+    if (item.statusEdicao === 'AGUARDANDO_APROVACAO') {
+      lista.push({ id: 'aprovar-edicao', label: 'Aprovar Edição', tone: 'success' });
+      lista.push({ id: 'recusar-edicao', label: 'Recusar Edição', tone: 'warning' });
+    }
+    if (item.status === 'AGUARDANDO_LIBERACAO' || item.status === 'RASCUNHO') {
+      lista.push({ id: 'liberar-atraso', label: 'Liberar Envio com Atraso', tone: 'warning', dividerBefore: lista.length > 0 });
+    }
+    if (entregue) {
+      lista.push({ id: 'ver-relatorio', label: 'Visualizar Relatório (A4)', dividerBefore: lista.length > 0 });
+      lista.push({ id: 'baixar-pdf', label: 'Baixar PDF Institucional', tone: 'primary' });
+      lista.push({ id: 'baixar-excel', label: 'Baixar Excel (.xlsx)', tone: 'success' });
+    }
+    if (item.editada) {
+      lista.push({ id: 'historico', label: `Histórico de Versões (v${item.versaoAtual || 2})`, dividerBefore: lista.length > 0 });
+    }
+    if (item.justificativaPdfNome) {
+      lista.push({ id: 'anexo-pdf', label: 'Visualizar Anexo PDF', dividerBefore: !item.editada && lista.length > 0 });
+    }
+    return lista;
+  }
+
+  executarAcaoDashboard(item: ResumoEntregaSemanal, acaoId: string): void {
+    if (!item.rotinaId) return;
+    switch (acaoId) {
+      case 'aprovar-edicao':
+        this.aprovarEdicao(item);
+        break;
+      case 'recusar-edicao':
+        this.recusarEdicao(item);
+        break;
+      case 'liberar-atraso':
+        this.liberarAtraso(item.rotinaId);
+        break;
+      case 'ver-relatorio':
+        this.abrirRelatorioIndividual(item.rotinaId);
+        break;
+      case 'baixar-pdf':
+        this.dashboardService.baixarIndividual(item.rotinaId, 'pdf', item.responsavel, this.incluirHistoricoRelatorio());
+        break;
+      case 'baixar-excel':
+        this.dashboardService.baixarIndividual(item.rotinaId, 'excel', item.responsavel, this.incluirHistoricoRelatorio());
+        break;
+      case 'historico':
+        this.abrirHistorico(item);
+        break;
+      case 'anexo-pdf':
+        if (item.justificativaPdfNome) {
+          this.pdfRotinaId.set(item.rotinaId);
+          this.pdfNome.set(item.justificativaPdfNome);
+        }
+        break;
+    }
   }
 
   abrirRelatorioIndividual(rotinaId: string): void {

@@ -8,6 +8,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { RotinaHistoricoModalComponent } from '../../shared/rotina-historico-modal.component';
 import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal.component';
+import { ActionMenuComponent, ActionMenuItem } from '../../shared/action-menu.component';
 import {
   MeuHistoricoRotinaItem,
   RotinaResponse,
@@ -25,7 +26,8 @@ import { formatarDataBr, somarDias } from '../../core/utils/date.util';
     DatePipe,
     RouterLink,
     RotinaHistoricoModalComponent,
-    PdfPreviewModalComponent
+    PdfPreviewModalComponent,
+    ActionMenuComponent
   ],
   template: `
     <div class="no-print">
@@ -40,8 +42,9 @@ import { formatarDataBr, somarDias } from '../../core/utils/date.util';
         </div>
 
         <div class="toolbar">
-          <a routerLink="/minha-rotina" class="btn-primary" style="text-decoration:none;">
-            + Preencher Rotina Semanal
+          <a routerLink="/minha-rotina" class="btn btn-primary">
+            <svg viewBox="0 0 24 24" class="ico"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+            Preencher Rotina Semanal
           </a>
         </div>
       </div>
@@ -194,49 +197,11 @@ import { formatarDataBr, somarDias } from '../../core/utils/date.util';
                       <strong>{{ item.totalVisitasCampo }}</strong>
                       <small class="muted"> / {{ item.totalTurnos }}t</small>
                     </td>
-                    <td>
-                      <div class="actions-col" style="justify-content:flex-end;">
-                        @if (item.statusEdicao === 'LIBERADA') {
-                          <button type="button" class="btn-xs btn-warning" (click)="abrirNaTelaRotina(item.dataInicioSemana)">
-                            Editar Agora
-                          </button>
-                        } @else if (item.statusEdicao === 'NENHUMA' || item.statusEdicao === 'RECUSADA') {
-                          <button type="button" class="btn-xs btn-ghost" (click)="abrirModalEdicao(item)">
-                            Solicitar Edição
-                          </button>
-                        }
-                        @if (item.justificativaPdfNome) {
-                          <button
-                            type="button"
-                            class="btn-xs btn-ghost"
-                            (click)="pdfAnexoId.set(item.id); pdfAnexoNome.set(item.justificativaPdfNome!)"
-                          >
-                            Anexo PDF
-                          </button>
-                        }
-                        @if (item.editada) {
-                          <button type="button" class="btn-xs btn-ghost" (click)="abrirHistoricoVersoes(item)">
-                            Versões
-                          </button>
-                        }
-                        <button type="button" class="btn-xs btn-ghost" (click)="visualizarA4(item.id)">
-                          Ver A4
-                        </button>
-                        <button
-                          type="button"
-                          class="btn-xs btn-primary"
-                          (click)="dashboardService.baixarIndividual(item.id, 'pdf', auth.user()?.nome || 'minha-rotina', incluirHistoricoExport())"
-                        >
-                          PDF
-                        </button>
-                        <button
-                          type="button"
-                          class="btn-xs btn-success"
-                          (click)="dashboardService.baixarIndividual(item.id, 'excel', auth.user()?.nome || 'minha-rotina', incluirHistoricoExport())"
-                        >
-                          Excel
-                        </button>
-                      </div>
+                    <td style="text-align:right;">
+                      <app-action-menu
+                        [items]="acoesDaRotina(item)"
+                        (action)="executarAcao(item, $event)"
+                      />
                     </td>
                   </tr>
                 } @empty {
@@ -477,6 +442,61 @@ export class MeuHistoricoComponent implements OnInit {
         this.toast.error(err.error?.message || 'Erro ao carregar histórico de rotinas.');
       }
     });
+  }
+
+  acoesDaRotina(item: MeuHistoricoRotinaItem): ActionMenuItem[] {
+    const lista: ActionMenuItem[] = [
+      { id: 'ver-a4', label: 'Pré-visualizar (A4 Paisagem)' },
+      { id: 'baixar-pdf', label: 'Baixar PDF Institucional', tone: 'primary' },
+      { id: 'baixar-excel', label: 'Baixar Excel (.xlsx)', tone: 'success' }
+    ];
+
+    if (item.editada) {
+      lista.push({ id: 'versoes', label: `Histórico de Versões (v${item.versaoAtual})`, dividerBefore: true });
+    }
+    if (item.justificativaPdfNome) {
+      lista.push({ id: 'anexo-pdf', label: 'Visualizar Anexo PDF', dividerBefore: !item.editada });
+    }
+
+    if (item.statusEdicao === 'LIBERADA') {
+      lista.push({ id: 'editar-agora', label: 'Editar Rotina Agora', tone: 'warning', dividerBefore: true });
+    } else if (item.statusEdicao === 'NENHUMA' || item.statusEdicao === 'RECUSADA') {
+      lista.push({ id: 'solicitar-edicao', label: 'Solicitar Edição', dividerBefore: true });
+    } else if (item.statusEdicao === 'AGUARDANDO_APROVACAO') {
+      lista.push({ id: 'aguardando', label: 'Edição aguardando aprovação', disabled: true, dividerBefore: true });
+    }
+
+    return lista;
+  }
+
+  executarAcao(item: MeuHistoricoRotinaItem, acaoId: string): void {
+    const nome = this.auth.user()?.nome || 'minha-rotina';
+    switch (acaoId) {
+      case 'ver-a4':
+        this.visualizarA4(item.id);
+        break;
+      case 'baixar-pdf':
+        this.dashboardService.baixarIndividual(item.id, 'pdf', nome, this.incluirHistoricoExport());
+        break;
+      case 'baixar-excel':
+        this.dashboardService.baixarIndividual(item.id, 'excel', nome, this.incluirHistoricoExport());
+        break;
+      case 'versoes':
+        this.abrirHistoricoVersoes(item);
+        break;
+      case 'anexo-pdf':
+        if (item.justificativaPdfNome) {
+          this.pdfAnexoId.set(item.id);
+          this.pdfAnexoNome.set(item.justificativaPdfNome);
+        }
+        break;
+      case 'editar-agora':
+        this.abrirNaTelaRotina(item.dataInicioSemana);
+        break;
+      case 'solicitar-edicao':
+        this.abrirModalEdicao(item);
+        break;
+    }
   }
 
   visualizarA4(rotinaId: string): void {

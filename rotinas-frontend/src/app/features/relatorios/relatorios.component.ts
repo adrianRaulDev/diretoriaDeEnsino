@@ -8,6 +8,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { FiltroPeriodoRelatorioComponent } from '../../shared/filtro-periodo-relatorio.component';
 import { RotinaHistoricoModalComponent } from '../../shared/rotina-historico-modal.component';
 import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal.component';
+import { ActionMenuComponent, ActionMenuItem } from '../../shared/action-menu.component';
 import {
   FiltroRelatorioPeriodo,
   RelatorioPeriodoResumoResponse,
@@ -26,7 +27,8 @@ import { formatarDataBr, somarDias } from '../../core/utils/date.util';
     DatePipe,
     FiltroPeriodoRelatorioComponent,
     RotinaHistoricoModalComponent,
-    PdfPreviewModalComponent
+    PdfPreviewModalComponent,
+    ActionMenuComponent
   ],
   template: `
     <div class="no-print">
@@ -238,41 +240,11 @@ import { formatarDataBr, somarDias } from '../../core/utils/date.util';
                     </td>
                     <td class="tabular"><strong>{{ item.totalVisitasCampo }}</strong></td>
                     <td class="tabular">{{ item.dataEnvio ? (item.dataEnvio | date:'dd/MM/yyyy HH:mm') : '—' }}</td>
-                    <td>
-                      <div class="actions-col" style="justify-content:flex-end;">
-                        @if (item.possuiPdfJustificativa) {
-                          <button
-                            type="button"
-                            class="btn-xs btn-ghost"
-                            (click)="pdfAnexoId.set(item.rotinaId); pdfAnexoNome.set(item.justificativaPdfNome || 'justificativa.pdf')"
-                            title="Ver PDF anexado à justificativa"
-                          >
-                            Anexo PDF
-                          </button>
-                        }
-                        @if (item.editada) {
-                          <button type="button" class="btn-xs btn-ghost" (click)="abrirHistorico(item)">
-                            Histórico
-                          </button>
-                        }
-                        <button type="button" class="btn-xs btn-ghost" (click)="visualizar(item.rotinaId)">
-                          A4
-                        </button>
-                        <button
-                          type="button"
-                          class="btn-xs btn-primary"
-                          (click)="dashboardService.baixarIndividual(item.rotinaId, 'pdf', item.responsavel, filtro().incluirHistorico)"
-                        >
-                          PDF
-                        </button>
-                        <button
-                          type="button"
-                          class="btn-xs btn-success"
-                          (click)="dashboardService.baixarIndividual(item.rotinaId, 'excel', item.responsavel, filtro().incluirHistorico)"
-                        >
-                          Excel
-                        </button>
-                      </div>
+                    <td style="text-align:right;">
+                      <app-action-menu
+                        [items]="acoesDaLinha(item)"
+                        (action)="executarAcaoLinha(item, $event)"
+                      />
                     </td>
                   </tr>
                 } @empty {
@@ -463,6 +435,42 @@ export class RelatoriosComponent implements OnInit {
         this.toast.error(err.error?.message || 'Erro ao carregar resumo do período.');
       }
     });
+  }
+
+  acoesDaLinha(item: RelatorioRotinaItemDto): ActionMenuItem[] {
+    const lista: ActionMenuItem[] = [
+      { id: 'ver-a4', label: 'Pré-visualizar (A4 Paisagem)' },
+      { id: 'baixar-pdf', label: 'Baixar PDF Institucional', tone: 'primary' },
+      { id: 'baixar-excel', label: 'Baixar Excel (.xlsx)', tone: 'success' }
+    ];
+    if (item.editada) {
+      lista.push({ id: 'historico', label: `Histórico de Versões (v${item.versaoAtual})`, dividerBefore: true });
+    }
+    if (item.possuiPdfJustificativa) {
+      lista.push({ id: 'anexo-pdf', label: 'Visualizar Anexo PDF', dividerBefore: !item.editada });
+    }
+    return lista;
+  }
+
+  executarAcaoLinha(item: RelatorioRotinaItemDto, acaoId: string): void {
+    switch (acaoId) {
+      case 'ver-a4':
+        this.visualizar(item.rotinaId);
+        break;
+      case 'baixar-pdf':
+        this.dashboardService.baixarIndividual(item.rotinaId, 'pdf', item.responsavel, this.filtro().incluirHistorico);
+        break;
+      case 'baixar-excel':
+        this.dashboardService.baixarIndividual(item.rotinaId, 'excel', item.responsavel, this.filtro().incluirHistorico);
+        break;
+      case 'historico':
+        this.abrirHistorico(item);
+        break;
+      case 'anexo-pdf':
+        this.pdfAnexoId.set(item.rotinaId);
+        this.pdfAnexoNome.set(item.justificativaPdfNome || 'justificativa.pdf');
+        break;
+    }
   }
 
   visualizar(rotinaId: string): void {

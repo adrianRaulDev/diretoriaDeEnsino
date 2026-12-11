@@ -490,14 +490,22 @@ input:focus, select:focus, textarea:focus {
 .password-input input { width: 100%; padding-right: 4.5rem; }
 .toggle-pwd { position: absolute; right: 0.75rem; font-size: 0.78rem; }
 
-button {
+button,
+a.btn,
+a.btn-primary,
+a.btn-success,
+a.btn-warning,
+a.btn-ghost {
   cursor: pointer; font: inherit; font-size: 0.88rem;
   border-radius: 8px; border: 1px solid transparent;
   padding: 0.54rem 1rem; font-weight: 600;
+  text-decoration: none;
   display: inline-flex; align-items: center; justify-content: center; gap: 0.42rem;
   transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
 }
-button:active:not(:disabled) { transform: scale(0.99); }
+button:active:not(:disabled),
+a.btn:active,
+a.btn-primary:active { transform: scale(0.99); }
 button:disabled { opacity: 0.48; cursor: not-allowed; }
 
 .btn-primary { background: var(--primary); color: var(--primary-ink); }
@@ -1160,4 +1168,112 @@ button:disabled { opacity: 0.48; cursor: not-allowed; }
 
 @media (max-width: 540px) {
   .acoes-grid { grid-template-columns: 1fr; }
+}
+
+/* ============================================================================
+   v10: Action Menu Dropdown (posição fixa sem recorte em tabelas)
+   ============================================================================ */
+
+.action-menu-root {
+  display: inline-flex;
+  justify-content: flex-end;
+}
+
+.action-menu-trigger {
+  min-width: 84px;
+  justify-content: space-between;
+  padding: 0.36rem 0.72rem;
+  font-size: 0.8rem;
+}
+
+.action-menu-trigger.is-open {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.chevron-ico {
+  width: 15px;
+  height: 15px;
+  fill: currentColor;
+  transition: transform 0.15s ease;
+}
+
+.action-menu-trigger.is-open .chevron-ico {
+  transform: rotate(180deg);
+}
+
+.action-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 119;
+  background: transparent;
+}
+
+.action-menu-panel {
+  position: fixed;
+  z-index: 120;
+  width: 224px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 11px;
+  padding: 0.35rem;
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: actionMenuFade 0.12s ease-out;
+}
+
+@keyframes actionMenuFade {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.action-menu-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 0.3rem 0.25rem;
+}
+
+.action-menu-item {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 0.48rem 0.7rem;
+  font-size: 0.82rem;
+  font-weight: 500;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  border: none;
+}
+
+.action-menu-item:hover:not(:disabled) {
+  background: var(--surface-elevated);
+  color: var(--primary);
+}
+
+.action-menu-item[data-tone="primary"] {
+  color: var(--primary);
+  font-weight: 600;
+}
+.action-menu-item[data-tone="primary"]:hover:not(:disabled) {
+  background: var(--primary-soft);
+}
+
+.action-menu-item[data-tone="success"] {
+  color: var(--green);
+  font-weight: 600;
+}
+.action-menu-item[data-tone="success"]:hover:not(:disabled) {
+  background: var(--green-soft);
+}
+
+.action-menu-item[data-tone="warning"] {
+  color: var(--orange-dark);
+  font-weight: 600;
+}
+.action-menu-item[data-tone="warning"]:hover:not(:disabled) {
+  background: var(--orange-soft);
 }
