@@ -125,15 +125,17 @@ import { NotificacaoResponse } from '../core/models/api.models';
                 [title]="sync.online() ? 'Conexão ativa' : 'Modo offline — dados salvos localmente'"
               >
                 <span class="dot"></span>
-                @if (!sync.online()) {
-                  Offline
-                } @else if (sync.syncing()) {
-                  Sincronizando...
-                } @else if (sync.pendingCount() > 0) {
-                  {{ sync.pendingCount() }} pendente(s)
-                } @else {
-                  Conectado
-                }
+                <span class="sync-label">
+                  @if (!sync.online()) {
+                    Offline
+                  } @else if (sync.syncing()) {
+                    Sincronizando...
+                  } @else if (sync.pendingCount() > 0) {
+                    {{ sync.pendingCount() }} pendente(s)
+                  } @else {
+                    Conectado
+                  }
+                </span>
               </button>
 
               <button

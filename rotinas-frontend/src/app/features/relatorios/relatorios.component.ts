@@ -72,7 +72,7 @@ import { formatarDataBr, somarDias } from '../../core/utils/date.util';
           />
 
           <div class="report-filter-bar">
-            <div class="field" style="margin:0;min-width:170px;">
+            <div class="field" class="filter-field">
               <label>Divisão</label>
               <select
                 [ngModel]="filtro().divisao"
@@ -85,7 +85,7 @@ import { formatarDataBr, somarDias } from '../../core/utils/date.util';
               </select>
             </div>
 
-            <div class="field" style="margin:0;min-width:190px;">
+            <div class="field" class="filter-field">
               <label>Status da Entrega</label>
               <select
                 [ngModel]="filtro().status"
@@ -204,7 +204,7 @@ import { formatarDataBr, somarDias } from '../../core/utils/date.util';
           </div>
 
           <div class="table-wrap">
-            <table>
+            <table class="responsive-cards">
               <thead>
                 <tr>
                   <th>Semana</th>
@@ -219,16 +219,16 @@ import { formatarDataBr, somarDias } from '../../core/utils/date.util';
               <tbody>
                 @for (item of rotinasFiltradas(); track item.rotinaId) {
                   <tr>
-                    <td class="tabular">{{ formatarDataBr(item.dataInicioSemana) }}</td>
-                    <td><strong>{{ item.responsavel }}</strong></td>
-                    <td>
+                    <td class="tabular" data-label="Semana">{{ formatarDataBr(item.dataInicioSemana) }}</td>
+                    <td class="card-primary-cell" data-label="Responsável"><strong>{{ item.responsavel }}</strong></td>
+                    <td data-label="Divisão">
                       @if (item.divisao) {
                         <span class="divisao-badge">{{ item.divisao }}</span>
                       } @else {
                         <span class="muted">—</span>
                       }
                     </td>
-                    <td>
+                    <td data-label="Status">
                       <div class="status-cell-wrap">
                         <span class="status-badge" [attr.data-status]="item.status">
                           {{ labelStatus(item.status) }}
@@ -238,9 +238,9 @@ import { formatarDataBr, somarDias } from '../../core/utils/date.util';
                         }
                       </div>
                     </td>
-                    <td class="tabular"><strong>{{ item.totalVisitasCampo }}</strong></td>
-                    <td class="tabular">{{ item.dataEnvio ? (item.dataEnvio | date:'dd/MM/yyyy HH:mm') : '—' }}</td>
-                    <td style="text-align:right;">
+                    <td class="tabular" data-label="Visitas"><strong>{{ item.totalVisitasCampo }}</strong></td>
+                    <td class="tabular" data-label="Envio">{{ item.dataEnvio ? (item.dataEnvio | date:'dd/MM/yyyy HH:mm') : '—' }}</td>
+                    <td class="card-actions-cell" data-label="Exportar" style="text-align:right;">
                       <app-action-menu
                         [items]="acoesDaLinha(item)"
                         (action)="executarAcaoLinha(item, $event)"

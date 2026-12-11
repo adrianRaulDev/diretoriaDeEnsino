@@ -216,7 +216,7 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
         </div>
 
         <div class="table-wrap">
-          <table>
+          <table class="responsive-cards">
             <thead>
               <tr>
                 <th>Nome</th>
@@ -230,16 +230,16 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
             <tbody>
               @for (item of entregasFiltradas(); track item.usuarioId) {
                 <tr>
-                  <td><strong>{{ item.responsavel }}</strong></td>
-                  <td>{{ labelFuncao(item.funcao) }}</td>
-                  <td>
+                  <td class="card-primary-cell" data-label="Nome"><strong>{{ item.responsavel }}</strong></td>
+                  <td data-label="Função">{{ labelFuncao(item.funcao) }}</td>
+                  <td data-label="Divisão">
                     @if (item.divisao) {
                       <span class="divisao-badge">{{ item.divisao }}</span>
                     } @else {
                       <span class="muted">—</span>
                     }
                   </td>
-                  <td>
+                  <td data-label="Status">
                     <div class="status-cell-wrap">
                       <span class="status-badge" [attr.data-status]="item.status">
                         {{ labelStatus(item.status) }}
@@ -252,8 +252,8 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
                       }
                     </div>
                   </td>
-                  <td class="tabular">{{ item.dataEnvio ? (item.dataEnvio | date:'dd/MM/yyyy HH:mm') : '—' }}</td>
-                  <td style="text-align:right;">
+                  <td class="tabular" data-label="Envio">{{ item.dataEnvio ? (item.dataEnvio | date:'dd/MM/yyyy HH:mm') : '—' }}</td>
+                  <td class="card-actions-cell" data-label="Ações" style="text-align:right;">
                     <app-action-menu
                       [items]="acoesDashboard(item)"
                       [disabled]="acoesDashboard(item).length === 0"

@@ -100,7 +100,7 @@ type AdminTab = 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZO' | 'EMAIL';
       <section class="card">
         <h3 style="margin-bottom:1rem;">Usuários Cadastrados</h3>
         <div class="table-wrap">
-          <table>
+          <table class="responsive-cards">
             <thead>
               <tr>
                 <th>Nome</th>
@@ -114,10 +114,10 @@ type AdminTab = 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZO' | 'EMAIL';
             <tbody>
               @for (u of usuarios(); track u.id) {
                 <tr>
-                  <td><strong>{{ u.nome }}</strong></td>
-                  <td>{{ u.email }}</td>
-                  <td>{{ u.perfil }} {{ u.funcao ? '(' + u.funcao + ')' : '' }}</td>
-                  <td>
+                  <td class="card-primary-cell" data-label="Nome"><strong>{{ u.nome }}</strong></td>
+                  <td data-label="E-mail">{{ u.email }}</td>
+                  <td data-label="Perfil">{{ u.perfil }} {{ u.funcao ? '(' + u.funcao + ')' : '' }}</td>
+                  <td data-label="Divisão">
                     @if (u.perfil === 'SUPERVISOR') {
                       <select
                         class="inline-select"
@@ -133,12 +133,12 @@ type AdminTab = 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZO' | 'EMAIL';
                       <span class="muted">—</span>
                     }
                   </td>
-                  <td>
+                  <td data-label="Status">
                     <span class="status-badge" [attr.data-status]="u.ativo ? 'ENTREGUE_NO_PRAZO' : 'ENTREGUE_FORA_DO_PRAZO'">
                       {{ u.ativo ? 'Ativo' : 'Inativo' }}
                     </span>
                   </td>
-                  <td>
+                  <td class="card-actions-cell" data-label="Ações">
                     <div class="actions-col" style="justify-content:flex-end;">
                       <button type="button" class="btn-xs btn-ghost" (click)="alternarStatusUsuario(u)">
                         {{ u.ativo ? 'Inativar' : 'Ativar' }}
@@ -226,7 +226,7 @@ type AdminTab = 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZO' | 'EMAIL';
       <section class="card">
         <h3 style="margin-bottom:1rem;">Escolas Cadastradas</h3>
         <div class="table-wrap">
-          <table>
+          <table class="responsive-cards">
             <thead>
               <tr>
                 <th>Escola</th>
@@ -238,14 +238,14 @@ type AdminTab = 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZO' | 'EMAIL';
             <tbody>
               @for (e of escolas(); track e.id) {
                 <tr>
-                  <td><strong>{{ e.nome }}</strong></td>
-                  <td>{{ e.endereco || '—' }}</td>
-                  <td>
+                  <td class="card-primary-cell" data-label="Escola"><strong>{{ e.nome }}</strong></td>
+                  <td data-label="Endereço">{{ e.endereco || '—' }}</td>
+                  <td data-label="Status">
                     <span class="status-badge" [attr.data-status]="e.ativa ? 'ENTREGUE_NO_PRAZO' : 'ENTREGUE_FORA_DO_PRAZO'">
                       {{ e.ativa ? 'Ativa' : 'Inativa' }}
                     </span>
                   </td>
-                  <td style="text-align:right;">
+                  <td class="card-actions-cell" data-label="Ação" style="text-align:right;">
                     <button type="button" class="btn-xs btn-ghost" (click)="alternarStatusEscola(e)">
                       {{ e.ativa ? 'Inativar' : 'Ativar' }}
                     </button>
@@ -263,7 +263,7 @@ type AdminTab = 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZO' | 'EMAIL';
       <section class="card">
         <h3 style="margin-bottom:1rem;">Solicitações de Acesso</h3>
         <div class="table-wrap">
-          <table>
+          <table class="responsive-cards">
             <thead>
               <tr>
                 <th>Solicitante</th>
@@ -278,15 +278,17 @@ type AdminTab = 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZO' | 'EMAIL';
             <tbody>
               @for (s of solicitacoes(); track s.id) {
                 <tr>
-                  <td>
-                    <strong>{{ s.nome }}</strong><br />
-                    <small class="muted">{{ s.email }}</small>
+                  <td class="card-primary-cell" data-label="Solicitante">
+                    <div>
+                      <strong>{{ s.nome }}</strong><br />
+                      <small class="muted">{{ s.email }}</small>
+                    </div>
                   </td>
-                  <td>{{ s.perfilSolicitado }} {{ s.funcaoSolicitada ? '(' + s.funcaoSolicitada + ')' : '' }}</td>
-                  <td>{{ s.divisaoSolicitada || '—' }}</td>
-                  <td>{{ s.observacao || '—' }}</td>
-                  <td class="tabular">{{ s.criadoEm | date:'dd/MM/yyyy HH:mm' }}</td>
-                  <td>
+                  <td data-label="Perfil">{{ s.perfilSolicitado }} {{ s.funcaoSolicitada ? '(' + s.funcaoSolicitada + ')' : '' }}</td>
+                  <td data-label="Divisão">{{ s.divisaoSolicitada || '—' }}</td>
+                  <td data-label="Observação">{{ s.observacao || '—' }}</td>
+                  <td class="tabular" data-label="Data">{{ s.criadoEm | date:'dd/MM/yyyy HH:mm' }}</td>
+                  <td data-label="Status">
                     <span
                       class="status-badge"
                       [attr.data-status]="s.status === 'APROVADA' ? 'ENTREGUE_NO_PRAZO' : (s.status === 'RECUSADA' ? 'ENTREGUE_FORA_DO_PRAZO' : 'AGUARDANDO_LIBERACAO')"
@@ -294,7 +296,7 @@ type AdminTab = 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZO' | 'EMAIL';
                       {{ s.status }}
                     </span>
                   </td>
-                  <td>
+                  <td class="card-actions-cell" data-label="Ações">
                     <div class="actions-col" style="justify-content:flex-end;">
                       @if (s.status === 'PENDENTE') {
                         <button type="button" class="btn-xs btn-success" (click)="aprovar(s)">Aprovar</button>

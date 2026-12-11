@@ -66,14 +66,26 @@ import { Funcao, Perfil } from '../../core/models/api.models';
       </aside>
 
       <section class="login-form-panel">
-        <div class="login-top-actions">
-          <button type="button" class="btn-icon" (click)="theme.toggle()" [title]="theme.theme() === 'light' ? 'Modo escuro executivo' : 'Modo claro institucional'">
+        <div class="login-mobile-topbar">
+          <div class="brand-lockup login-mobile-brand">
+            <div class="brand-emblem">
+              <svg viewBox="0 0 24 24" class="ico"><path d="M12 3 1 9l4 2.18v6L12 21l7-3.82v-6l2-1.09V17h2V9L12 3zm6.82 6L12 12.72 5.18 9 12 5.28 18.82 9zM17 15.99l-5 2.73-5-2.73v-3.72L12 15l5-2.73v3.72z"/></svg>
+            </div>
+            <div>
+              <span class="brand">Diretoria de Ensino</span>
+              <small class="brand-sub">Rotinas Semanais</small>
+            </div>
+          </div>
+
+          <div class="login-top-actions">
+            <button type="button" class="btn-icon" (click)="theme.toggle()" [title]="theme.theme() === 'light' ? 'Modo escuro executivo' : 'Modo claro institucional'">
             @if (theme.theme() === 'dark') {
               <svg viewBox="0 0 24 24" class="ico"><path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0-5v3m0 14v3M4.22 5.64l2.12 2.12m11.32 11.31 2.12 2.12M2 12h3m14 0h3M4.22 18.36l2.12-2.12m11.32-11.31 2.12-2.12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
             } @else {
               <svg viewBox="0 0 24 24" class="ico"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
             }
-          </button>
+            </button>
+          </div>
         </div>
 
         <div class="card login-card">

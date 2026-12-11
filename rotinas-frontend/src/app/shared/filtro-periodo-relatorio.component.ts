@@ -15,7 +15,7 @@ interface OpcaoNumero {
   imports: [CommonModule, FormsModule],
   template: `
     <div class="report-filter-bar">
-      <div class="field" style="margin:0;min-width:165px;">
+      <div class="field" class="filter-field">
         <label>Recorte de Período</label>
         <select [ngModel]="filtro().tipoPeriodo" (ngModelChange)="alterarTipo($event)">
           <option value="SEMANAL">Semanal</option>
@@ -29,21 +29,21 @@ interface OpcaoNumero {
       </div>
 
       @if (filtro().tipoPeriodo === 'SEMANAL') {
-        <div class="field" style="margin:0;min-width:160px;">
+        <div class="field" class="filter-field">
           <label>Semana de referência</label>
           <input type="date" [ngModel]="filtro().dataInicio" (ngModelChange)="alterarSemana($event)" />
         </div>
       } @else if (filtro().tipoPeriodo === 'PERSONALIZADO') {
-        <div class="field" style="margin:0;min-width:155px;">
+        <div class="field" class="filter-field">
           <label>Data Inicial</label>
           <input type="date" [ngModel]="filtro().dataInicio" (ngModelChange)="atualizar({ dataInicio: $event })" />
         </div>
-        <div class="field" style="margin:0;min-width:155px;">
+        <div class="field" class="filter-field">
           <label>Data Final</label>
           <input type="date" [ngModel]="filtro().dataFim" (ngModelChange)="atualizar({ dataFim: $event })" />
         </div>
       } @else {
-        <div class="field" style="margin:0;min-width:110px;">
+        <div class="field" class="filter-field filter-field-sm">
           <label>Ano</label>
           <select [ngModel]="filtro().ano" (ngModelChange)="atualizar({ ano: +$event })">
             @for (ano of anosDisponiveis; track ano) {
@@ -53,7 +53,7 @@ interface OpcaoNumero {
         </div>
 
         @if (filtro().tipoPeriodo !== 'ANUAL') {
-          <div class="field" style="margin:0;min-width:210px;">
+          <div class="field" class="filter-field filter-field-lg">
             <label>Período</label>
             <select [ngModel]="filtro().numeroPeriodo" (ngModelChange)="atualizar({ numeroPeriodo: +$event })">
               @for (op of opcoesNumero(); track op.valor) {

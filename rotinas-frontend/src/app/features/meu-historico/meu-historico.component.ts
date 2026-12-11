@@ -99,7 +99,7 @@ import { formatarDataBr, somarDias } from '../../core/utils/date.util';
       <!-- Barra de Filtros -->
       <section class="card">
         <div class="report-filter-bar">
-          <div class="field" style="margin:0;min-width:140px;">
+          <div class="field" class="filter-field">
             <label>Ano</label>
             <select [ngModel]="filtroAno()" (ngModelChange)="filtroAno.set($event)">
               <option value="TODOS">Todos os anos</option>
@@ -109,7 +109,7 @@ import { formatarDataBr, somarDias } from '../../core/utils/date.util';
             </select>
           </div>
 
-          <div class="field" style="margin:0;min-width:190px;">
+          <div class="field" class="filter-field">
             <label>Status</label>
             <select [ngModel]="filtroStatus()" (ngModelChange)="filtroStatus.set($event)">
               <option value="TODOS">Todos os status</option>
@@ -155,7 +155,7 @@ import { formatarDataBr, somarDias } from '../../core/utils/date.util';
           </div>
         } @else {
           <div class="table-wrap">
-            <table>
+            <table class="responsive-cards">
               <thead>
                 <tr>
                   <th>Período da Semana</th>
@@ -168,16 +168,18 @@ import { formatarDataBr, somarDias } from '../../core/utils/date.util';
               <tbody>
                 @for (item of filtradas(); track item.id) {
                   <tr>
-                    <td>
-                      <strong class="tabular">{{ formatarDataBr(item.dataInicioSemana) }}</strong>
-                      <span class="muted"> a </span>
-                      <strong class="tabular">{{ formatarDataBr(somarDias(item.dataInicioSemana, 4)) }}</strong>
-                      @if (item.ultimaEdicaoEm) {
-                        <br />
-                        <small class="muted">Editada em {{ item.ultimaEdicaoEm | date:'dd/MM/yyyy HH:mm' }}</small>
-                      }
+                    <td class="card-primary-cell" data-label="Período">
+                      <div>
+                        <strong class="tabular">{{ formatarDataBr(item.dataInicioSemana) }}</strong>
+                        <span class="muted"> a </span>
+                        <strong class="tabular">{{ formatarDataBr(somarDias(item.dataInicioSemana, 4)) }}</strong>
+                        @if (item.ultimaEdicaoEm) {
+                          <br />
+                          <small class="muted">Editada em {{ item.ultimaEdicaoEm | date:'dd/MM/yyyy HH:mm' }}</small>
+                        }
+                      </div>
                     </td>
-                    <td>
+                    <td data-label="Status">
                       <div class="status-cell-wrap">
                         <span class="status-badge" [attr.data-status]="item.status">
                           {{ labelStatus(item.status) }}
@@ -192,12 +194,11 @@ import { formatarDataBr, somarDias } from '../../core/utils/date.util';
                         }
                       </div>
                     </td>
-                    <td class="tabular">{{ item.dataEnvio ? (item.dataEnvio | date:'dd/MM/yyyy HH:mm') : '—' }}</td>
-                    <td class="tabular">
-                      <strong>{{ item.totalVisitasCampo }}</strong>
-                      <small class="muted"> / {{ item.totalTurnos }}t</small>
+                    <td class="tabular" data-label="Data de Envio">{{ item.dataEnvio ? (item.dataEnvio | date:'dd/MM/yyyy HH:mm') : '—' }}</td>
+                    <td class="tabular" data-label="Visitas">
+                      <span><strong>{{ item.totalVisitasCampo }}</strong><small class="muted"> / {{ item.totalTurnos }}t</small></span>
                     </td>
-                    <td style="text-align:right;">
+                    <td class="card-actions-cell" data-label="Ações" style="text-align:right;">
                       <app-action-menu
                         [items]="acoesDaRotina(item)"
                         (action)="executarAcao(item, $event)"
