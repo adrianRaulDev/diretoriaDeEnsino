@@ -4,107 +4,290 @@ import { FormsModule } from '@angular/forms';
 import { DashboardService } from '../../core/services/dashboard.service';
 import { RotinaService } from '../../core/services/rotina.service';
 import { AppPreferencesService } from '../../core/services/app-preferences.service';
+import { ToastService } from '../../core/services/toast.service';
+import { FiltroPeriodoRelatorioComponent } from '../../shared/filtro-periodo-relatorio.component';
 import { RotinaHistoricoModalComponent } from '../../shared/rotina-historico-modal.component';
-import { ResumoEntregaSemanal, RotinaResponse, StatusRotina } from '../../core/models/api.models';
-import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/date.util';
+import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal.component';
+import {
+  FiltroRelatorioPeriodo,
+  RelatorioPeriodoResumoResponse,
+  RelatorioRotinaItemDto,
+  RotinaResponse,
+  StatusRotina
+} from '../../core/models/api.models';
+import { formatarDataBr, somarDias } from '../../core/utils/date.util';
 
 @Component({
   selector: 'app-relatorios',
   standalone: true,
-  imports: [CommonModule, FormsModule, DatePipe, RotinaHistoricoModalComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    DatePipe,
+    FiltroPeriodoRelatorioComponent,
+    RotinaHistoricoModalComponent,
+    PdfPreviewModalComponent
+  ],
   template: `
     <div class="no-print">
       <div class="page-header">
         <div>
-          <span class="eyebrow">DOCUMENTAÇÃO E EXPORTAÇÃO</span>
-          <h2>Relatórios</h2>
-          <p class="subtitle">Rotinas enviadas na semana de {{ formatarDataBr(semana()) }} a {{ formatarDataBr(somarDias(semana(), 4)) }}</p>
+          <span class="eyebrow">CENTRAL DE RELATÓRIOS EXECUTIVOS</span>
+          <h2>Relatórios e Exportações</h2>
+          @if (resumo(); as r) {
+            <p class="subtitle">{{ r.periodoDescricao }}</p>
+          } @else {
+            <p class="subtitle">Filtre por semana, mês, bimestre, trimestre, semestre ou ano letivo</p>
+          }
         </div>
 
         <div class="toolbar">
-          <input
-            type="date"
-            class="date-compact"
-            [ngModel]="semana()"
-            (ngModelChange)="alterarSemana($event)"
-          />
-          <button type="button" class="btn-success" (click)="dashboardService.baixarGeral(semana(), 'excel')">
-            Excel Consolidado
+          <button
+            type="button"
+            class="btn-success"
+            [disabled]="carregando()"
+            (click)="dashboardService.baixarPeriodo(filtro(), 'excel')"
+          >
+            Exportar Excel Multi-Abas
           </button>
-          <button type="button" class="btn-primary" (click)="dashboardService.baixarGeral(semana(), 'pdf')">
-            Baixar Relatório Geral (PDF)
+          <button
+            type="button"
+            class="btn-primary"
+            [disabled]="carregando()"
+            (click)="dashboardService.baixarPeriodo(filtro(), 'pdf')"
+          >
+            Baixar PDF Institucional
           </button>
         </div>
       </div>
 
+      <!-- Painel de Filtros Avançados (inspirado no Plano de Ação Anual) -->
       <section class="card">
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Semana</th>
-                <th>Responsável</th>
-                <th>Divisão</th>
-                <th>Status</th>
-                <th>Envio</th>
-                <th style="text-align:right;">Relatório</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (item of entregues(); track item.usuarioId) {
-                <tr>
-                  <td class="tabular">{{ formatarDataBr(semana()) }}</td>
-                  <td><strong>{{ item.responsavel }}</strong></td>
-                  <td>
-                    @if (item.divisao) {
-                      <span class="divisao-badge">{{ item.divisao }}</span>
-                    } @else {
-                      <span class="muted">—</span>
-                    }
-                  </td>
-                  <td>
-                    <div class="status-cell-wrap">
-                      <span class="status-badge" [attr.data-status]="item.status">
-                        {{ labelStatus(item.status) }}
-                      </span>
-                      @if (item.editada) {
-                        <span class="edited-badge">Editada · v{{ item.versaoAtual || 2 }}</span>
-                      }
-                    </div>
-                  </td>
-                  <td class="tabular">{{ item.dataEnvio ? (item.dataEnvio | date:'dd/MM/yyyy HH:mm') : '—' }}</td>
-                  <td>
-                    <div class="actions-col" style="justify-content:flex-end;">
-                      @if (item.rotinaId && item.editada) {
-                        <button type="button" class="btn-xs btn-ghost" (click)="abrirHistorico(item)">
-                          Histórico
-                        </button>
-                      }
-                      @if (item.rotinaId) {
-                        <button type="button" class="btn-xs btn-ghost" (click)="visualizar(item.rotinaId)">
-                          Pré-visualizar A4
-                        </button>
-                        <button type="button" class="btn-xs btn-primary" (click)="dashboardService.baixarIndividual(item.rotinaId, 'pdf', item.responsavel)">
-                          PDF
-                        </button>
-                        <button type="button" class="btn-xs btn-success" (click)="dashboardService.baixarIndividual(item.rotinaId, 'excel', item.responsavel)">
-                          Excel
-                        </button>
-                      }
-                    </div>
-                  </td>
-                </tr>
-              } @empty {
-                <tr>
-                  <td colspan="6" class="empty-cell">Nenhuma rotina entregue nesta semana até o momento.</td>
-                </tr>
-              }
-            </tbody>
-          </table>
+        <div class="report-filters-stack">
+          <app-filtro-periodo-relatorio
+            [filtro]="filtro()"
+            (filtroChange)="atualizarFiltro($event)"
+          />
+
+          <div class="report-filter-bar">
+            <div class="field" style="margin:0;min-width:170px;">
+              <label>Divisão</label>
+              <select
+                [ngModel]="filtro().divisao"
+                (ngModelChange)="atualizarFiltro({ divisao: $event })"
+              >
+                <option value="TODAS">Todas as Divisões</option>
+                @for (d of divisoesDisponiveis(); track d) {
+                  <option [value]="d">{{ d }}</option>
+                }
+              </select>
+            </div>
+
+            <div class="field" style="margin:0;min-width:190px;">
+              <label>Status da Entrega</label>
+              <select
+                [ngModel]="filtro().status"
+                (ngModelChange)="atualizarFiltro({ status: $event })"
+              >
+                <option value="">Todos (Entregues)</option>
+                <option value="ENTREGUE_NO_PRAZO">Somente No Prazo</option>
+                <option value="ENTREGUE_FORA_DO_PRAZO">Somente Com Atraso</option>
+              </select>
+            </div>
+
+            <div class="report-toggles">
+              <label class="check-row">
+                <input
+                  type="checkbox"
+                  [ngModel]="filtro().apenasEditadas"
+                  (ngModelChange)="atualizarFiltro({ apenasEditadas: $event })"
+                />
+                Somente rotinas editadas
+              </label>
+
+              <label class="check-row">
+                <input
+                  type="checkbox"
+                  [ngModel]="filtro().incluirHistorico"
+                  (ngModelChange)="atualizarSemRecarregar({ incluirHistorico: $event })"
+                />
+                Incluir histórico de edições no PDF/Excel
+              </label>
+            </div>
+          </div>
         </div>
       </section>
+
+      <!-- 4 KPIs do Recorte -->
+      @if (resumo(); as r) {
+        <div class="kpi-row-4">
+          <div class="kpi-stat kpi-blue">
+            <div class="kpi-icon kpi-icon-blue">
+              <svg viewBox="0 0 24 24" class="ico"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm4 18H6V4h7v5h5v11z"/></svg>
+            </div>
+            <div>
+              <strong class="kpi-num">{{ r.totalRotinas }}</strong>
+              <span class="kpi-sub">Rotinas no Período</span>
+              <small class="kpi-hint">{{ r.totalEditadas }} editada(s)</small>
+            </div>
+          </div>
+
+          <div class="kpi-stat kpi-green">
+            <div class="kpi-icon kpi-icon-green">
+              <svg viewBox="0 0 24 24" class="ico"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>
+            </div>
+            <div>
+              <strong class="kpi-num">{{ r.entreguesNoPrazo }}</strong>
+              <span class="kpi-sub">Entregues no Prazo</span>
+              <small class="kpi-hint">{{ taxaPontualidade() }}% de pontualidade</small>
+            </div>
+          </div>
+
+          <div class="kpi-stat kpi-orange">
+            <div class="kpi-icon kpi-icon-orange">
+              <svg viewBox="0 0 24 24" class="ico"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>
+            </div>
+            <div>
+              <strong class="kpi-num">{{ r.entreguesForaDoPrazo }}</strong>
+              <span class="kpi-sub">Fora do Prazo</span>
+              <small class="kpi-hint">Com liberação da Diretoria</small>
+            </div>
+          </div>
+
+          <div class="kpi-stat kpi-yellow">
+            <div class="kpi-icon kpi-icon-yellow">
+              <svg viewBox="0 0 24 24" class="ico"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>
+            </div>
+            <div>
+              <strong class="kpi-num">{{ r.totalVisitasCampo }}</strong>
+              <span class="kpi-sub">Visitas em Campo</span>
+              <small class="kpi-hint">{{ r.totalTurnos }} turnos registrados</small>
+            </div>
+          </div>
+        </div>
+
+        <!-- Distribuição por Tipo de Ação -->
+        @if (r.totalTurnos > 0) {
+          <section class="card">
+            <h3 style="margin-bottom:0.85rem;">Distribuição de Turnos por Ação no Período</h3>
+            <div class="acoes-grid">
+              @for (a of acoesResumo(); track a.chave) {
+                <div class="acao-box">
+                  <div class="freq-school-meta">
+                    <span>{{ a.label }}</span>
+                    <strong class="tabular">{{ a.total }} ({{ a.pct }}%)</strong>
+                  </div>
+                  <div class="mini-bar">
+                    <div class="mini-bar-fill" [style.width.%]="a.pct"></div>
+                  </div>
+                </div>
+              }
+            </div>
+          </section>
+        }
+
+        <!-- Tabela das Rotinas do Período -->
+        <section class="card">
+          <div class="section-header">
+            <div>
+              <h3>Rotinas Incluídas no Relatório ({{ r.rotinas.length }})</h3>
+              <p class="muted table-sub">O Excel exportado inclui abas de Resumo Executivo, Rotinas Detalhadas, Visitas por Escola e Histórico de Edições</p>
+            </div>
+            <input
+              type="text"
+              placeholder="Filtrar por nome..."
+              [ngModel]="buscaNome()"
+              (ngModelChange)="buscaNome.set($event)"
+            />
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Semana</th>
+                  <th>Responsável</th>
+                  <th>Divisão</th>
+                  <th>Status</th>
+                  <th>Visitas</th>
+                  <th>Envio</th>
+                  <th style="text-align:right;">Exportar</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (item of rotinasFiltradas(); track item.rotinaId) {
+                  <tr>
+                    <td class="tabular">{{ formatarDataBr(item.dataInicioSemana) }}</td>
+                    <td><strong>{{ item.responsavel }}</strong></td>
+                    <td>
+                      @if (item.divisao) {
+                        <span class="divisao-badge">{{ item.divisao }}</span>
+                      } @else {
+                        <span class="muted">—</span>
+                      }
+                    </td>
+                    <td>
+                      <div class="status-cell-wrap">
+                        <span class="status-badge" [attr.data-status]="item.status">
+                          {{ labelStatus(item.status) }}
+                        </span>
+                        @if (item.editada) {
+                          <span class="edited-badge">Editada · v{{ item.versaoAtual }}</span>
+                        }
+                      </div>
+                    </td>
+                    <td class="tabular"><strong>{{ item.totalVisitasCampo }}</strong></td>
+                    <td class="tabular">{{ item.dataEnvio ? (item.dataEnvio | date:'dd/MM/yyyy HH:mm') : '—' }}</td>
+                    <td>
+                      <div class="actions-col" style="justify-content:flex-end;">
+                        @if (item.possuiPdfJustificativa) {
+                          <button
+                            type="button"
+                            class="btn-xs btn-ghost"
+                            (click)="pdfAnexoId.set(item.rotinaId); pdfAnexoNome.set(item.justificativaPdfNome || 'justificativa.pdf')"
+                            title="Ver PDF anexado à justificativa"
+                          >
+                            Anexo PDF
+                          </button>
+                        }
+                        @if (item.editada) {
+                          <button type="button" class="btn-xs btn-ghost" (click)="abrirHistorico(item)">
+                            Histórico
+                          </button>
+                        }
+                        <button type="button" class="btn-xs btn-ghost" (click)="visualizar(item.rotinaId)">
+                          A4
+                        </button>
+                        <button
+                          type="button"
+                          class="btn-xs btn-primary"
+                          (click)="dashboardService.baixarIndividual(item.rotinaId, 'pdf', item.responsavel, filtro().incluirHistorico)"
+                        >
+                          PDF
+                        </button>
+                        <button
+                          type="button"
+                          class="btn-xs btn-success"
+                          (click)="dashboardService.baixarIndividual(item.rotinaId, 'excel', item.responsavel, filtro().incluirHistorico)"
+                        >
+                          Excel
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="7" class="empty-cell">Nenhuma rotina entregue encontrada para os filtros selecionados.</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+      }
     </div>
 
+    <!-- Modal Pré-visualização A4 Paisagem -->
     @if (rotinaSelecionada(); as det) {
       <div class="modal-backdrop" (click)="rotinaSelecionada.set(null)">
         <div class="modal modal-lg print-report-dialog" (click)="$event.stopPropagation()">
@@ -158,11 +341,22 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
           </div>
 
           <div class="modal-actions no-print" style="margin-top:1.25rem;justify-content:flex-end;">
-            <button type="button" class="btn-success" (click)="dashboardService.baixarIndividual(det.id, 'excel', det.responsavelNome)">
+            <button
+              type="button"
+              class="btn-success"
+              (click)="dashboardService.baixarIndividual(det.id, 'excel', det.responsavelNome, filtro().incluirHistorico)"
+            >
               Baixar Excel
             </button>
+            <button
+              type="button"
+              class="btn-ghost"
+              (click)="dashboardService.baixarIndividual(det.id, 'pdf', det.responsavelNome, filtro().incluirHistorico)"
+            >
+              Baixar PDF Institucional
+            </button>
             <button type="button" class="btn-primary" (click)="imprimir()">
-              Imprimir / Salvar PDF (A4 Paisagem)
+              Imprimir (A4 Paisagem)
             </button>
           </div>
         </div>
@@ -174,49 +368,109 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
       [titulo]="historicoTitulo()"
       (fechar)="historicoRotinaId.set(null)"
     />
+
+    <app-pdf-preview-modal
+      [rotinaId]="pdfAnexoId()"
+      [nomeArquivo]="pdfAnexoNome()"
+      (fechar)="pdfAnexoId.set(null)"
+    />
   `
 })
 export class RelatoriosComponent implements OnInit {
   dashboardService = inject(DashboardService);
   private rotinaService = inject(RotinaService);
   private prefs = inject(AppPreferencesService);
+  private toast = inject(ToastService);
 
   formatarDataBr = formatarDataBr;
   somarDias = somarDias;
-  semana = this.prefs.semana;
 
-  entregas = signal<ResumoEntregaSemanal[]>([]);
+  filtro = signal<FiltroRelatorioPeriodo>({
+    tipoPeriodo: 'MENSAL',
+    ano: new Date().getFullYear(),
+    numeroPeriodo: new Date().getMonth() + 1,
+    dataInicio: this.prefs.semana(),
+    dataFim: somarDias(this.prefs.semana(), 4),
+    divisao: 'TODAS',
+    status: '',
+    apenasEditadas: false,
+    incluirHistorico: true
+  });
+
+  carregando = signal(false);
+  resumo = signal<RelatorioPeriodoResumoResponse | null>(null);
+  buscaNome = signal('');
+
   rotinaSelecionada = signal<RotinaResponse | null>(null);
   historicoRotinaId = signal<string | null>(null);
   historicoTitulo = signal<string | null>(null);
+  pdfAnexoId = signal<string | null>(null);
+  pdfAnexoNome = signal<string | null>(null);
 
-  entregues = computed(() =>
-    this.entregas().filter(
-      (e) => e.status === 'ENTREGUE_NO_PRAZO' || e.status === 'ENTREGUE_FORA_DO_PRAZO'
-    )
-  );
+  divisoesDisponiveis = computed(() => this.resumo()?.divisoesDisponiveis ?? []);
+
+  taxaPontualidade = computed(() => {
+    const r = this.resumo();
+    if (!r || r.totalRotinas === 0) return 0;
+    return Math.round((r.entreguesNoPrazo / r.totalRotinas) * 100);
+  });
+
+  acoesResumo = computed(() => {
+    const r = this.resumo();
+    if (!r || r.totalTurnos === 0) return [];
+    const labels: Record<string, string> = {
+      ACOMPANHAMENTO: 'Acompanhamento',
+      FORMACAO: 'Formação',
+      PLANEJAMENTO: 'Planejamento',
+      REUNIAO: 'Reunião'
+    };
+    return Object.entries(labels).map(([chave, label]) => {
+      const total = r.porAcao?.[chave] ?? 0;
+      const pct = Math.round((total / r.totalTurnos) * 100);
+      return { chave, label, total, pct };
+    });
+  });
+
+  rotinasFiltradas = computed(() => {
+    const lista = this.resumo()?.rotinas ?? [];
+    const termo = this.buscaNome().trim().toLowerCase();
+    if (!termo) return lista;
+    return lista.filter((r) => r.responsavel.toLowerCase().includes(termo));
+  });
 
   ngOnInit(): void {
     this.carregar();
   }
 
-  alterarSemana(data: string): void {
-    if (!data) return;
-    this.semana.set(obterSegundaFeira(data));
+  atualizarFiltro(patch: Partial<FiltroRelatorioPeriodo>): void {
+    this.filtro.update((atual) => ({ ...atual, ...patch }));
     this.carregar();
   }
 
+  atualizarSemRecarregar(patch: Partial<FiltroRelatorioPeriodo>): void {
+    this.filtro.update((atual) => ({ ...atual, ...patch }));
+  }
+
   carregar(): void {
-    this.dashboardService.obterResumoSemanal(this.semana()).subscribe((r) => this.entregas.set(r.entregas));
+    this.carregando.set(true);
+    this.dashboardService.obterResumoPeriodoRelatorio(this.filtro()).subscribe({
+      next: (res) => {
+        this.resumo.set(res);
+        this.carregando.set(false);
+      },
+      error: (err) => {
+        this.carregando.set(false);
+        this.toast.error(err.error?.message || 'Erro ao carregar resumo do período.');
+      }
+    });
   }
 
   visualizar(rotinaId: string): void {
     this.rotinaService.buscarPorId(rotinaId).subscribe((res) => this.rotinaSelecionada.set(res));
   }
 
-  abrirHistorico(item: ResumoEntregaSemanal): void {
-    if (!item.rotinaId) return;
-    this.historicoTitulo.set(`${item.responsavel} — Semana ${formatarDataBr(this.semana())}`);
+  abrirHistorico(item: RelatorioRotinaItemDto): void {
+    this.historicoTitulo.set(`${item.responsavel} — Semana ${formatarDataBr(item.dataInicioSemana)}`);
     this.historicoRotinaId.set(item.rotinaId);
   }
 

@@ -359,21 +359,27 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
             </div>
           </div>
 
-          <div class="modal-actions no-print" style="margin-top:1.25rem;justify-content:flex-end;">
-            @if (det.editada) {
-              <button type="button" class="btn-ghost" (click)="historicoRotinaId.set(det.id); historicoTitulo.set(det.responsavelNome + ' — Histórico de Versões')">
-                Ver Versões Anteriores
+          <div class="modal-actions no-print" style="margin-top:1.25rem;justify-content:space-between;flex-wrap:wrap;">
+            <label class="check-row">
+              <input type="checkbox" [ngModel]="incluirHistoricoRelatorio()" (ngModelChange)="incluirHistoricoRelatorio.set($event)" />
+              Incluir histórico de edições no PDF/Excel
+            </label>
+            <div class="actions-col">
+              @if (det.editada) {
+                <button type="button" class="btn-ghost" (click)="historicoRotinaId.set(det.id); historicoTitulo.set(det.responsavelNome + ' — Histórico de Versões')">
+                  Ver Versões Anteriores
+                </button>
+              }
+              <button type="button" class="btn-success" (click)="dashboardService.baixarIndividual(det.id, 'excel', det.responsavelNome, incluirHistoricoRelatorio())">
+                Baixar Excel
               </button>
-            }
-            <button type="button" class="btn-success" (click)="dashboardService.baixarIndividual(det.id, 'excel', det.responsavelNome)">
-              Baixar Excel
-            </button>
-            <button type="button" class="btn-ghost" (click)="dashboardService.baixarIndividual(det.id, 'pdf', det.responsavelNome)">
-              Baixar PDF (Servidor)
-            </button>
-            <button type="button" class="btn-primary" (click)="imprimir()">
-              Imprimir / PDF (A4 Paisagem)
-            </button>
+              <button type="button" class="btn-ghost" (click)="dashboardService.baixarIndividual(det.id, 'pdf', det.responsavelNome, incluirHistoricoRelatorio())">
+                Baixar PDF Institucional
+              </button>
+              <button type="button" class="btn-primary" (click)="imprimir()">
+                Imprimir (A4 Paisagem)
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -426,16 +432,22 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
             </div>
           </div>
 
-          <div class="modal-actions no-print" style="margin-top:1.25rem;justify-content:flex-end;">
-            <button type="button" class="btn-success" (click)="dashboardService.baixarGeral(semanaSelecionada(), 'excel')">
-              Exportar Excel
-            </button>
-            <button type="button" class="btn-ghost" (click)="dashboardService.baixarGeral(semanaSelecionada(), 'pdf')">
-              Baixar PDF (Servidor)
-            </button>
-            <button type="button" class="btn-primary" (click)="imprimir()">
-              Imprimir / PDF (A4 Paisagem)
-            </button>
+          <div class="modal-actions no-print" style="margin-top:1.25rem;justify-content:space-between;flex-wrap:wrap;">
+            <label class="check-row">
+              <input type="checkbox" [ngModel]="incluirHistoricoRelatorio()" (ngModelChange)="incluirHistoricoRelatorio.set($event)" />
+              Incluir histórico de edições no PDF/Excel
+            </label>
+            <div class="actions-col">
+              <button type="button" class="btn-success" (click)="dashboardService.baixarGeral(semanaSelecionada(), 'excel', { divisao: filtroDivisao(), incluirHistorico: incluirHistoricoRelatorio() })">
+                Exportar Excel Multi-Abas
+              </button>
+              <button type="button" class="btn-ghost" (click)="dashboardService.baixarGeral(semanaSelecionada(), 'pdf', { divisao: filtroDivisao(), incluirHistorico: incluirHistoricoRelatorio() })">
+                Baixar PDF Institucional
+              </button>
+              <button type="button" class="btn-primary" (click)="imprimir()">
+                Imprimir (A4 Paisagem)
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -524,6 +536,7 @@ export class DashboardComponent implements OnInit {
   resumo = signal<DashboardSemanalResponse | null>(null);
   rotinaDetalhe = signal<RotinaResponse | null>(null);
   modalGeralAberto = signal(false);
+  incluirHistoricoRelatorio = signal(true);
 
   historicoRotinaId = signal<string | null>(null);
   historicoTitulo = signal<string | null>(null);

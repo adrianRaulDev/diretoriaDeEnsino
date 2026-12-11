@@ -27,6 +27,13 @@ public interface RotinaSemanalRepository extends JpaRepository<RotinaSemanal, UU
         List<StatusRotina> statuses
     );
 
+    @EntityGraph(attributePaths = {"itens", "usuario"})
+    List<RotinaSemanal> findByDataInicioSemanaBetweenAndStatusInOrderByDataInicioSemanaDescUsuarioNomeAsc(
+        LocalDate inicio,
+        LocalDate fim,
+        List<StatusRotina> statuses
+    );
+
     List<RotinaSemanal> findByStatusAndDataInicioSemanaGreaterThanEqual(
         StatusRotina status,
         LocalDate dataInicioSemana

@@ -11,6 +11,7 @@ import {
 } from '@angular/forms';
 import { switchMap } from 'rxjs';
 import { RotinaService } from '../../core/services/rotina.service';
+import { DashboardService } from '../../core/services/dashboard.service';
 import { AuthService } from '../../core/services/auth.service';
 import { OfflineSyncService } from '../../core/services/offline-sync.service';
 import { ToastService } from '../../core/services/toast.service';
@@ -54,6 +55,14 @@ interface DiaConfig {
 
       <div class="toolbar">
         @if (rotina(); as r) {
+          @if (entregue()) {
+            <button type="button" class="btn-ghost" (click)="dashboardService.baixarIndividual(r.id, 'pdf', r.responsavelNome, r.editada)">
+              Baixar Meu PDF
+            </button>
+            <button type="button" class="btn-success" (click)="dashboardService.baixarIndividual(r.id, 'excel', r.responsavelNome, r.editada)">
+              Excel
+            </button>
+          }
           @if (r.editada || r.versaoAtual > 1) {
             <button type="button" class="btn-ghost" (click)="abrirHistorico(r)">
               Histórico de Versões (v{{ r.versaoAtual }})
@@ -393,6 +402,7 @@ interface DiaConfig {
 export class MinhaRotinaComponent implements OnInit {
   private fb = inject(FormBuilder);
   private rotinaService = inject(RotinaService);
+  dashboardService = inject(DashboardService);
   private toast = inject(ToastService);
   auth = inject(AuthService);
   sync = inject(OfflineSyncService);

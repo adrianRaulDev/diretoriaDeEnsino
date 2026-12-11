@@ -191,3 +191,57 @@ export interface SyncQueueItem {
   itens: ItemRotaDto[];
   queuedAt: string;
 }
+
+export type TipoPeriodoRelatorio =
+  | 'SEMANAL'
+  | 'MENSAL'
+  | 'BIMESTRE'
+  | 'TRIMESTRE'
+  | 'SEMESTRE'
+  | 'ANUAL'
+  | 'PERSONALIZADO';
+
+export interface FiltroRelatorioPeriodo {
+  tipoPeriodo: TipoPeriodoRelatorio;
+  ano: number;
+  numeroPeriodo: number | null;
+  dataInicio: string;
+  dataFim: string;
+  divisao: string;
+  status: '' | 'ENTREGUE_NO_PRAZO' | 'ENTREGUE_FORA_DO_PRAZO';
+  apenasEditadas: boolean;
+  incluirHistorico: boolean;
+}
+
+export interface RelatorioRotinaItemDto {
+  rotinaId: string;
+  usuarioId: string;
+  responsavel: string;
+  funcao?: string | null;
+  divisao?: string | null;
+  dataInicioSemana: string;
+  status: StatusRotina;
+  statusLabel: string;
+  dataEnvio?: string | null;
+  editada: boolean;
+  versaoAtual: number;
+  totalVisitasCampo: number;
+  possuiPdfJustificativa: boolean;
+  justificativaPdfNome?: string | null;
+}
+
+export interface RelatorioPeriodoResumoResponse {
+  periodoDescricao: string;
+  dataInicio: string;
+  dataFim: string;
+  totalRotinas: number;
+  entreguesNoPrazo: number;
+  entreguesForaDoPrazo: number;
+  totalEditadas: number;
+  totalTurnos: number;
+  totalVisitasCampo: number;
+  porAcao: Record<string, number>;
+  porDivisao: Record<string, number>;
+  divisoesDisponiveis: string[];
+  rotinas: RelatorioRotinaItemDto[];
+}

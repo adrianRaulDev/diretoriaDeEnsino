@@ -53,6 +53,8 @@ public class SecurityConfig {
                 ).permitAll()
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/relatorios/rotina/**")
+                    .hasAnyRole("ADMIN", "DIRETOR_ENSINO", "SUPERVISOR")
                 .requestMatchers("/api/dashboard/**", "/api/relatorios/**", "/api/configuracoes/**")
                     .hasAnyRole("ADMIN", "DIRETOR_ENSINO")
                 .requestMatchers(HttpMethod.POST,

@@ -1,26 +1,23 @@
 package com.sistema.rotinas.controller;
 
-import com.sistema.rotinas.domain.entity.RotinaSemanal;
+import com.sistema.rotinas.domain.entity.Usuario;
 import com.sistema.rotinas.domain.enums.StatusRotina;
-import com.sistema.rotinas.repository.RotinaSemanalRepository;
-import com.sistema.rotinas.service.RelatorioExcelService;
-import com.sistema.rotinas.service.RelatorioPdfService;
-import jakarta.persistence.EntityNotFoundException;
+import com.sistema.rotinas.domain.enums.TipoPeriodoRelatorio;
+import com.sistema.rotinas.dto.relatorio.RelatorioPeriodoResumoResponse;
+import com.sistema.rotinas.service.RelatorioService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.*;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
-import java.time.DayOfWeek;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
-import java.time.temporal.TemporalAdjusters;
-import java.util.List;
 import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/relatorios")
-@PreAuthorize("hasAnyRole('ADMIN', 'DIRETOR_ENSINO')")
 @RequiredArgsConstructor
 public class RelatorioController {
 
@@ -28,76 +25,134 @@ public class RelatorioController {
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     );
 
-    private final RotinaSemanalRepository rotinaRepo;
-    private final RelatorioPdfService pdfService;
-    private final RelatorioExcelService excelService;
+    private final RelatorioService relatorioService;
 
     @GetMapping("/rotina/{rotinaId}/pdf")
-    public ResponseEntity<byte[]> baixarRelatorioIndividualPdf(@PathVariable UUID rotinaId) {
-        RotinaSemanal rotina = buscarRotina(rotinaId);
-        byte[] pdf = pdfService.gerarRelatorioRotinas(
-            List.of(rotina),
-            "Relatório Individual de Rotina Semanal"
-        );
-        return fileResponse(pdf, MediaType.APPLICATION_PDF, "rotina-" + rotina.getDataInicioSemana() + ".pdf");
+    @PreAuthorize("hasAnyRole('ADMIN', 'DIRETOR_ENSINO', 'SUPERVISOR')")
+    public ResponseEntity<byte[]> baixarRelatorioIndividualPdf(
+        @PathVariable UUID rotinaId,
+        @RequestParam(defaultValue = "false") boolean incluirHistorico,
+        @AuthenticationPrincipal Usuario solicitante
+    ) {
+        var arq = relatorioService.gerarIndividual(rotinaId, "pdf", incluirHistorico, solicitante);
+        return fileResponse(arq.bytes(), MediaType.APPLICATION_PDF, arq.filename());
     }
 
     @GetMapping("/rotina/{rotinaId}/excel")
-    public ResponseEntity<byte[]> baixarRelatorioIndividualExcel(@PathVariable UUID rotinaId) {
-        RotinaSemanal rotina = buscarRotina(rotinaId);
-        byte[] xlsx = excelService.gerarRelatorioRotinas(
-            List.of(rotina),
-            "Rotina " + rotina.getDataInicioSemana()
-        );
-        return fileResponse(xlsx, XLSX_MEDIA_TYPE, "rotina-" + rotina.getDataInicioSemana() + ".xlsx");
+    @PreAuthorize("hasAnyRole('ADMIN', 'DIRETOR_ENSINO', 'SUPERVISOR')")
+    public ResponseEntity<byte[]> baixarRelatorioIndividualExcel(
+        @PathVariable UUID rotinaId,
+        @RequestParam(defaultValue = "false") boolean incluirHistorico,
+        @AuthenticationPrincipal Usuario solicitante
+    ) {
+        var arq = relatorioService.gerarIndividual(rotinaId, "excel", incluirHistorico, solicitante);
+        return fileResponse(arq.bytes(), XLSX_MEDIA_TYPE, arq.filename());
     }
 
     @GetMapping("/geral/pdf")
+    @PreAuthorize("hasAnyRole('ADMIN', 'DIRETOR_ENSINO')")
     public ResponseEntity<byte[]> baixarRelatorioGeralPdf(
-        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataInicioSemana
+        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataInicioSemana,
+        @RequestParam(required = false) String divisao,
+        @RequestParam(required = false) StatusRotina status,
+        @RequestParam(defaultValue = "false") boolean apenasEditadas,
+        @RequestParam(defaultValue = "false") boolean incluirHistorico,
+        @AuthenticationPrincipal Usuario solicitante
     ) {
-        LocalDate segunda = normalizarSegunda(dataInicioSemana);
-        List<RotinaSemanal> rotinas = buscarRotinasEntregues(segunda);
-        byte[] pdf = pdfService.gerarRelatorioRotinas(
-            rotinas,
-            "Relatório Geral de Rotinas - Semana " + segunda
+        var arq = relatorioService.gerarConsolidadoPeriodo(
+            TipoPeriodoRelatorio.SEMANAL, null, null, dataInicioSemana, null,
+            divisao, status, apenasEditadas, null, incluirHistorico, "pdf", solicitante
         );
-        return fileResponse(pdf, MediaType.APPLICATION_PDF, "relatorio-geral-" + segunda + ".pdf");
+        return fileResponse(arq.bytes(), MediaType.APPLICATION_PDF, arq.filename());
     }
 
     @GetMapping("/geral/excel")
+    @PreAuthorize("hasAnyRole('ADMIN', 'DIRETOR_ENSINO')")
     public ResponseEntity<byte[]> baixarRelatorioGeralExcel(
-        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataInicioSemana
+        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataInicioSemana,
+        @RequestParam(required = false) String divisao,
+        @RequestParam(required = false) StatusRotina status,
+        @RequestParam(defaultValue = "false") boolean apenasEditadas,
+        @RequestParam(defaultValue = "false") boolean incluirHistorico,
+        @AuthenticationPrincipal Usuario solicitante
     ) {
-        LocalDate segunda = normalizarSegunda(dataInicioSemana);
-        List<RotinaSemanal> rotinas = buscarRotinasEntregues(segunda);
-        byte[] xlsx = excelService.gerarRelatorioRotinas(
-            rotinas,
-            "Geral " + segunda
+        var arq = relatorioService.gerarConsolidadoPeriodo(
+            TipoPeriodoRelatorio.SEMANAL, null, null, dataInicioSemana, null,
+            divisao, status, apenasEditadas, null, incluirHistorico, "excel", solicitante
         );
-        return fileResponse(xlsx, XLSX_MEDIA_TYPE, "relatorio-geral-" + segunda + ".xlsx");
+        return fileResponse(arq.bytes(), XLSX_MEDIA_TYPE, arq.filename());
     }
 
-    private RotinaSemanal buscarRotina(UUID rotinaId) {
-        return rotinaRepo.findDetailedById(rotinaId)
-            .orElseThrow(() -> new EntityNotFoundException("Rotina não encontrada."));
+    // ---- Novos endpoints flexíveis por período (Semanal, Mensal, Bimestre, Trimestre, Semestre, Anual, Personalizado) ----
+
+    @GetMapping("/periodo/resumo")
+    @PreAuthorize("hasAnyRole('ADMIN', 'DIRETOR_ENSINO')")
+    public ResponseEntity<RelatorioPeriodoResumoResponse> obterResumoPeriodo(
+        @RequestParam(defaultValue = "SEMANAL") TipoPeriodoRelatorio tipoPeriodo,
+        @RequestParam(required = false) Integer ano,
+        @RequestParam(required = false) Integer numeroPeriodo,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataInicio,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataFim,
+        @RequestParam(required = false) String divisao,
+        @RequestParam(required = false) StatusRotina status,
+        @RequestParam(defaultValue = "false") boolean apenasEditadas,
+        @RequestParam(required = false) UUID usuarioId
+    ) {
+        return ResponseEntity.ok(relatorioService.obterResumoPeriodo(
+            tipoPeriodo, ano, numeroPeriodo, dataInicio, dataFim, divisao, status, apenasEditadas, usuarioId
+        ));
     }
 
-    private List<RotinaSemanal> buscarRotinasEntregues(LocalDate segundaFeira) {
-        return rotinaRepo.findByDataInicioSemanaAndStatusInOrderByUsuarioNomeAsc(
-            segundaFeira,
-            List.of(StatusRotina.ENTREGUE_NO_PRAZO, StatusRotina.ENTREGUE_FORA_DO_PRAZO)
+    @GetMapping("/periodo/pdf")
+    @PreAuthorize("hasAnyRole('ADMIN', 'DIRETOR_ENSINO')")
+    public ResponseEntity<byte[]> baixarPeriodoPdf(
+        @RequestParam(defaultValue = "SEMANAL") TipoPeriodoRelatorio tipoPeriodo,
+        @RequestParam(required = false) Integer ano,
+        @RequestParam(required = false) Integer numeroPeriodo,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataInicio,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataFim,
+        @RequestParam(required = false) String divisao,
+        @RequestParam(required = false) StatusRotina status,
+        @RequestParam(defaultValue = "false") boolean apenasEditadas,
+        @RequestParam(required = false) UUID usuarioId,
+        @RequestParam(defaultValue = "false") boolean incluirHistorico,
+        @AuthenticationPrincipal Usuario solicitante
+    ) {
+        var arq = relatorioService.gerarConsolidadoPeriodo(
+            tipoPeriodo, ano, numeroPeriodo, dataInicio, dataFim,
+            divisao, status, apenasEditadas, usuarioId, incluirHistorico, "pdf", solicitante
         );
+        return fileResponse(arq.bytes(), MediaType.APPLICATION_PDF, arq.filename());
     }
 
-    private LocalDate normalizarSegunda(LocalDate data) {
-        return data.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+    @GetMapping("/periodo/excel")
+    @PreAuthorize("hasAnyRole('ADMIN', 'DIRETOR_ENSINO')")
+    public ResponseEntity<byte[]> baixarPeriodoExcel(
+        @RequestParam(defaultValue = "SEMANAL") TipoPeriodoRelatorio tipoPeriodo,
+        @RequestParam(required = false) Integer ano,
+        @RequestParam(required = false) Integer numeroPeriodo,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataInicio,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataFim,
+        @RequestParam(required = false) String divisao,
+        @RequestParam(required = false) StatusRotina status,
+        @RequestParam(defaultValue = "false") boolean apenasEditadas,
+        @RequestParam(required = false) UUID usuarioId,
+        @RequestParam(defaultValue = "false") boolean incluirHistorico,
+        @AuthenticationPrincipal Usuario solicitante
+    ) {
+        var arq = relatorioService.gerarConsolidadoPeriodo(
+            tipoPeriodo, ano, numeroPeriodo, dataInicio, dataFim,
+            divisao, status, apenasEditadas, usuarioId, incluirHistorico, "excel", solicitante
+        );
+        return fileResponse(arq.bytes(), XLSX_MEDIA_TYPE, arq.filename());
     }
 
     private ResponseEntity<byte[]> fileResponse(byte[] bytes, MediaType mediaType, String filename) {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(mediaType);
-        headers.setContentDisposition(ContentDisposition.attachment().filename(filename).build());
+        headers.setContentDisposition(
+            ContentDisposition.attachment().filename(filename, StandardCharsets.UTF_8).build()
+        );
         return ResponseEntity.ok().headers(headers).body(bytes);
     }
 }
