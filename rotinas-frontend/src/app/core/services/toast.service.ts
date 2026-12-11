@@ -19,10 +19,6 @@ export class ToastService {
     setTimeout(() => this.dismiss(id), durationMs);
   }
 
-  info(text: string): void {
-    this.show(text, 'info');
-  }
-
   success(text: string): void {
     this.show(text, 'success');
   }
