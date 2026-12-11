@@ -1,15 +1,20 @@
 package com.sistema.rotinas.controller;
 
+import com.sistema.rotinas.domain.entity.Usuario;
 import com.sistema.rotinas.dto.admin.*;
 import com.sistema.rotinas.service.AdminService;
+import com.sistema.rotinas.service.EmailService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @RestController
@@ -19,6 +24,7 @@ import java.util.UUID;
 public class AdminController {
 
     private final AdminService adminService;
+    private final EmailService emailService;
 
     @GetMapping("/usuarios")
     public ResponseEntity<List<UsuarioResponse>> listarUsuarios() {
@@ -28,6 +34,23 @@ public class AdminController {
     @PostMapping("/usuarios")
     public ResponseEntity<UsuarioResponse> criarUsuario(@RequestBody @Valid UsuarioCreateRequest req) {
         return ResponseEntity.status(HttpStatus.CREATED).body(adminService.criarUsuario(req));
+    }
+
+    @PutMapping("/usuarios/{usuarioId}")
+    public ResponseEntity<UsuarioResponse> atualizarUsuario(
+        @PathVariable UUID usuarioId,
+        @RequestBody @Valid UsuarioUpdateRequest req
+    ) {
+        return ResponseEntity.ok(adminService.atualizarUsuario(usuarioId, req));
+    }
+
+    @PatchMapping("/usuarios/{usuarioId}/senha")
+    public ResponseEntity<Void> resetarSenha(
+        @PathVariable UUID usuarioId,
+        @RequestBody @Valid ResetSenhaRequest req
+    ) {
+        adminService.resetarSenha(usuarioId, req.novaSenha());
+        return ResponseEntity.noContent().build();
     }
 
     @PutMapping("/usuarios/{usuarioId}/escolas")
@@ -46,5 +69,56 @@ public class AdminController {
     @PostMapping("/escolas")
     public ResponseEntity<EscolaResponse> criarEscola(@RequestBody @Valid EscolaRequest req) {
         return ResponseEntity.status(HttpStatus.CREATED).body(adminService.criarEscola(req));
+    }
+
+    @PutMapping("/escolas/{escolaId}")
+    public ResponseEntity<EscolaResponse> atualizarEscola(
+        @PathVariable UUID escolaId,
+        @RequestBody @Valid EscolaUpdateRequest req
+    ) {
+        return ResponseEntity.ok(adminService.atualizarEscola(escolaId, req));
+    }
+
+    @GetMapping("/solicitacoes")
+    public ResponseEntity<List<SolicitacaoAcessoResponse>> listarSolicitacoes() {
+        return ResponseEntity.ok(adminService.listarSolicitacoes());
+    }
+
+    @PostMapping("/solicitacoes/{id}/aprovar")
+    public ResponseEntity<UsuarioResponse> aprovarSolicitacao(
+        @PathVariable UUID id,
+        @RequestBody(required = false) AprovarSolicitacaoRequest req,
+        @AuthenticationPrincipal Usuario admin
+    ) {
+        Set<UUID> escolas = req != null ? req.escolasIds() : Set.of();
+        return ResponseEntity.ok(adminService.aprovarSolicitacao(id, escolas, admin));
+    }
+
+    @PostMapping("/solicitacoes/{id}/recusar")
+    public ResponseEntity<Void> recusarSolicitacao(
+        @PathVariable UUID id,
+        @RequestBody(required = false) RecusarSolicitacaoRequest req,
+        @AuthenticationPrincipal Usuario admin
+    ) {
+        adminService.recusarSolicitacao(id, req != null ? req.motivo() : null, admin);
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/email")
+    public ResponseEntity<MailSettingsResponse> obterConfigEmail() {
+        return ResponseEntity.ok(emailService.obterConfiguracao());
+    }
+
+    @PutMapping("/email")
+    public ResponseEntity<MailSettingsResponse> atualizarConfigEmail(
+        @RequestBody @Valid UpdateMailSettingsRequest req
+    ) {
+        return ResponseEntity.ok(emailService.atualizarConfiguracao(req));
+    }
+
+    @PostMapping("/email/testar")
+    public ResponseEntity<Map<String, String>> testarEmail(@RequestBody @Valid TestEmailRequest req) {
+        emailService.enviarTeste(req.destinatario());
+        return ResponseEntity.ok(Map.of("message", "E-mail de teste enviado para " + req.destinatario()));
     }
 }

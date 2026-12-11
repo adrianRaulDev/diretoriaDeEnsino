@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { LoginResponse, Perfil } from '../models/api.models';
+import { Funcao, LoginResponse, Perfil } from '../models/api.models';
 
 const STORAGE_KEY = 'rotinas_auth';
 
@@ -27,6 +27,17 @@ export class AuthService {
           this._user.set(res);
         })
       );
+  }
+
+  solicitarAcesso(payload: {
+    nome: string;
+    email: string;
+    senha: string;
+    perfilSolicitado: Perfil;
+    funcaoSolicitada?: Funcao | null;
+    observacao?: string;
+  }) {
+    return this.http.post<{ message: string }>(`${environment.apiUrl}/auth/solicitar-acesso`, payload);
   }
 
   logout(): void {

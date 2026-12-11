@@ -8,4 +8,5 @@ import java.util.UUID;
 
 public interface EscolaRepository extends JpaRepository<Escola, UUID> {
     List<Escola> findByAtivaTrueOrderByNomeAsc();
+    List<Escola> findAllByOrderByNomeAsc();
 }

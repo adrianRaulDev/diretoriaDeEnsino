@@ -37,4 +37,10 @@ public class NotificacaoController {
         notificacaoService.marcarComoLida(id, usuario.getId());
         return ResponseEntity.noContent().build();
     }
+
+    @PatchMapping("/todas-lidas")
+    public ResponseEntity<Void> marcarTodasComoLidas(@AuthenticationPrincipal Usuario usuario) {
+        notificacaoService.marcarTodasComoLidas(usuario.getId());
+        return ResponseEntity.noContent().build();
+    }
 }

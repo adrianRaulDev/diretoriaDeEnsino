@@ -24,9 +24,14 @@ spring:
     enabled: true
     locations: classpath:db/migration
 
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
 app:
   cors:
     allowed-origins: ${FRONTEND_URL:http://localhost:4200}
+  public-url: ${FRONTEND_URL:http://localhost:4200}
   jwt:
     secret: ${JWT_SECRET:chave-secreta-super-segura-para-dev-com-mais-de-32-chars!}
     expiration-ms: 86400000

@@ -7,6 +7,7 @@ export type StatusRotina =
   | 'LIBERADO_ATRASO'
   | 'ENTREGUE_FORA_DO_PRAZO'
   | 'PENDENTE';
+export type StatusSolicitacao = 'PENDENTE' | 'APROVADA' | 'RECUSADA';
 
 export type DiaSemana = 'SEGUNDA' | 'TERCA' | 'QUARTA' | 'QUINTA' | 'SEXTA';
 export type Turno = 'MATUTINO' | 'VESPERTINO';
@@ -38,6 +39,33 @@ export interface UsuarioResponse {
   funcao?: Funcao;
   ativo: boolean;
   escolas: EscolaResponse[];
+}
+
+export interface SolicitacaoAcessoResponse {
+  id: string;
+  nome: string;
+  email: string;
+  perfilSolicitado: Perfil;
+  funcaoSolicitada?: Funcao;
+  observacao?: string;
+  status: StatusSolicitacao;
+  motivoRecusa?: string;
+  criadoEm: string;
+  analisadoEm?: string;
+}
+
+export interface MailSettingsResponse {
+  ativo: boolean;
+  host: string | null;
+  porta: number;
+  usuario: string | null;
+  senhaConfigurada: boolean;
+  remetenteEmail: string | null;
+  remetenteNome: string;
+  usarTls: boolean;
+  usarSsl: boolean;
+  appUrl: string | null;
+  atualizadoEm?: string;
 }
 
 export interface ItemRotaDto {
@@ -106,4 +134,12 @@ export interface ConfiguracaoPrazo {
   horaLimite: string;
   atualizadoPorNome?: string;
   atualizadoEm?: string;
+}
+
+export interface SyncQueueItem {
+  id: string;
+  rotinaId: string;
+  dataInicioSemana: string;
+  itens: ItemRotaDto[];
+  queuedAt: string;
 }

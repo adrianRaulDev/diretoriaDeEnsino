@@ -12,6 +12,8 @@ import {
 import { switchMap } from 'rxjs';
 import { RotinaService } from '../../core/services/rotina.service';
 import { AuthService } from '../../core/services/auth.service';
+import { OfflineSyncService } from '../../core/services/offline-sync.service';
+import { ToastService } from '../../core/services/toast.service';
 import {
   Deslocamento,
   DiaSemana,
@@ -45,13 +47,18 @@ interface DiaConfig {
 
       <div class="toolbar">
         <label class="inline-label">
-          Semana (início):
+          <span>Semana:</span>
           <input
             type="date"
             [ngModel]="semanaSelecionada()"
             (ngModelChange)="mudarSemana($event)"
           />
         </label>
+        @if (!bloqueado()) {
+          <button type="button" class="btn-ghost" (click)="copiarSemanaAnterior()">
+            Copiar Semana Anterior
+          </button>
+        }
       </div>
     </div>
 
@@ -72,13 +79,13 @@ interface DiaConfig {
             </p>
           }
         </div>
-      </div>
-
-      @if (mensagem()) {
-        <div class="alert" [class.alert-success]="!erroMensagem()" [class.alert-danger]="erroMensagem()">
-          {{ mensagem() }}
+        <div class="banner-progress">
+          <span>{{ turnosCompletos() }}/10 turnos</span>
+          <div class="mini-bar" style="width:120px;">
+            <div class="mini-bar-fill" [style.width.%]="turnosCompletos() * 10"></div>
+          </div>
         </div>
-      }
+      </div>
 
       <div class="day-tabs">
         @for (dia of dias; track dia.codigo; let i = $index) {
@@ -100,13 +107,20 @@ interface DiaConfig {
           @for (turnoIdx of [diaAtivo() * 2, diaAtivo() * 2 + 1]; track turnoIdx) {
             <div class="card turno-card" [formGroupName]="turnoIdx">
               <div class="turno-header">
-                <h3>
-                  {{ dias[diaAtivo()].label }} —
-                  {{ itens.at(turnoIdx).get('turno')?.value === 'MATUTINO' ? 'Turno Matutino' : 'Turno Vespertino' }}
-                </h3>
-                <span class="muted">
-                  {{ formatarDataBr(itens.at(turnoIdx).get('dataAtividade')?.value) }}
-                </span>
+                <div>
+                  <h3>
+                    {{ dias[diaAtivo()].label }} —
+                    {{ itens.at(turnoIdx).get('turno')?.value === 'MATUTINO' ? 'Matutino' : 'Vespertino' }}
+                  </h3>
+                  <small class="muted">
+                    {{ formatarDataBr(itens.at(turnoIdx).get('dataAtividade')?.value) }}
+                  </small>
+                </div>
+                @if (!bloqueado() && turnoIdx > 0) {
+                  <button type="button" class="btn-xs btn-ghost" (click)="copiarTurnoAnterior(turnoIdx)">
+                    Copiar turno anterior
+                  </button>
+                }
               </div>
 
               <div class="field-row">
@@ -166,9 +180,12 @@ interface DiaConfig {
           }
         </div>
 
-        <div class="form-footer">
+        <div class="form-footer card">
           <div class="progress-text">
             Turnos completos: <strong>{{ turnosCompletos() }} / 10</strong>
+            @if (!sync.online()) {
+              <small class="muted"> · Modo offline ativo (rascunho salvo no aparelho)</small>
+            }
           </div>
 
           @if (!bloqueado()) {
@@ -226,7 +243,9 @@ interface DiaConfig {
 export class MinhaRotinaComponent implements OnInit {
   private fb = inject(FormBuilder);
   private rotinaService = inject(RotinaService);
+  private toast = inject(ToastService);
   auth = inject(AuthService);
+  sync = inject(OfflineSyncService);
 
   formatarDataBr = formatarDataBr;
   somarDias = somarDias;
@@ -252,9 +271,6 @@ export class MinhaRotinaComponent implements OnInit {
   escolas = signal<EscolaResponse[]>([]);
 
   salvando = signal(false);
-  mensagem = signal<string | null>(null);
-  erroMensagem = signal(false);
-
   modalReaberturaAberto = signal(false);
   justificativaCtrl = new FormControl('', [Validators.required, Validators.minLength(10)]);
 
@@ -272,7 +288,10 @@ export class MinhaRotinaComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.rotinaService.listarMinhasEscolas().subscribe((list) => this.escolas.set(list));
+    this.rotinaService.listarMinhasEscolas().subscribe({
+      next: (list) => this.escolas.set(list),
+      error: () => {}
+    });
     this.carregarSemana();
   }
 
@@ -283,14 +302,58 @@ export class MinhaRotinaComponent implements OnInit {
   }
 
   carregarSemana(): void {
-    this.mensagem.set(null);
     this.rotinaService.buscarOuCriarSemana(this.semanaSelecionada()).subscribe({
       next: (r) => {
         this.rotina.set(r);
-        this.montarFormulario(r);
+        const draftLocal = this.sync.carregarRascunhoLocal(r.dataInicioSemana);
+        if (draftLocal && (r.status === 'RASCUNHO' || r.status === 'LIBERADO_ATRASO') && r.itens.length === 0) {
+          this.montarFormulario({ ...r, itens: draftLocal.itens });
+          this.toast.info('Rascunho local recuperado do dispositivo.');
+        } else {
+          this.montarFormulario(r);
+        }
       },
-      error: (err) => this.notificar(err.error?.message || 'Erro ao carregar rotina.', true)
+      error: (err) => this.toast.error(err.error?.message || 'Erro ao carregar rotina.')
     });
+  }
+
+  copiarSemanaAnterior(): void {
+    const semanaAnt = somarDias(this.semanaSelecionada(), -7);
+    const atual = this.rotina();
+    if (!atual) return;
+
+    this.rotinaService.buscarOuCriarSemana(semanaAnt).subscribe({
+      next: (anterior) => {
+        if (!anterior.itens || anterior.itens.length === 0) {
+          this.toast.warning('A semana anterior não possui turnos preenchidos.');
+          return;
+        }
+        const itensAdaptados = anterior.itens.map((it) => {
+          const diaCfg = this.dias.find((d) => d.codigo === it.diaSemana);
+          return {
+            ...it,
+            id: undefined,
+            dataAtividade: somarDias(atual.dataInicioSemana, diaCfg?.offset ?? 0)
+          };
+        });
+        this.montarFormulario({ ...atual, itens: itensAdaptados });
+        this.toast.success('Turnos copiados da semana anterior! Revise e salve.');
+      },
+      error: () => this.toast.error('Não foi possível consultar a semana anterior.')
+    });
+  }
+
+  copiarTurnoAnterior(index: number): void {
+    if (index <= 0) return;
+    const prev = this.itens.at(index - 1).getRawValue();
+    this.itens.at(index).patchValue({
+      acao: prev.acao,
+      escolaId: prev.escolaId,
+      localDescricao: prev.localDescricao,
+      deslocamento: prev.deslocamento,
+      descricao: prev.descricao
+    });
+    this.toast.info('Dados copiados do turno anterior.');
   }
 
   private montarFormulario(r: RotinaResponse): void {
@@ -352,7 +415,14 @@ export class MinhaRotinaComponent implements OnInit {
     );
 
     if (itensPreenchidos.length === 0) {
-      this.notificar('Preencha ao menos um turno completo (local e descrição com 10+ caracteres) para salvar rascunho.', true);
+      this.toast.warning('Preencha ao menos um turno completo (local e descrição com 10+ caracteres).');
+      return;
+    }
+
+    // Resiliência offline (fila FIFO inspirada no VOLT.FIT)
+    if (!this.sync.online()) {
+      this.sync.enfileirarRascunho(r.id, r.dataInicioSemana, itensPreenchidos);
+      this.toast.warning('Sem internet: rascunho enfileirado para sincronizar automaticamente.');
       return;
     }
 
@@ -361,11 +431,17 @@ export class MinhaRotinaComponent implements OnInit {
       next: (atualizada) => {
         this.salvando.set(false);
         this.rotina.set(atualizada);
-        this.notificar('Rascunho salvo com sucesso.', false);
+        this.sync.limparRascunhoLocal(r.dataInicioSemana);
+        this.toast.success('Rascunho salvo com sucesso.');
       },
       error: (err) => {
         this.salvando.set(false);
-        this.notificar(err.error?.message || 'Erro ao salvar rascunho.', true);
+        if (err.status === 0) {
+          this.sync.enfileirarRascunho(r.id, r.dataInicioSemana, itensPreenchidos);
+          this.toast.warning('Falha de conexão: rascunho salvo localmente na fila de sincronização.');
+        } else {
+          this.toast.error(err.error?.message || 'Erro ao salvar rascunho.');
+        }
       }
     });
   }
@@ -380,7 +456,14 @@ export class MinhaRotinaComponent implements OnInit {
       if (primeiroInvalido >= 0) {
         this.diaAtivo.set(Math.floor(primeiroInvalido / 2));
       }
-      this.notificar('Preencha todos os 10 turnos (Segunda a Sexta, Matutino e Vespertino) antes de enviar.', true);
+      this.toast.warning('Preencha todos os 10 turnos (Segunda a Sexta, Matutino e Vespertino) antes de enviar.');
+      return;
+    }
+
+    if (!this.sync.online()) {
+      const payload = this.itens.getRawValue() as ItemRotaDto[];
+      this.sync.enfileirarRascunho(r.id, r.dataInicioSemana, payload);
+      this.toast.warning('Você está offline. Salvamos seu rascunho localmente; reconecte para enviar.');
       return;
     }
 
@@ -394,8 +477,9 @@ export class MinhaRotinaComponent implements OnInit {
         next: (enviada) => {
           this.salvando.set(false);
           this.rotina.set(enviada);
+          this.sync.limparRascunhoLocal(r.dataInicioSemana);
           this.montarFormulario(enviada);
-          this.notificar(`Rotina enviada com sucesso (${enviada.statusLabel}).`, false);
+          this.toast.success(`Rotina enviada com sucesso (${enviada.statusLabel}).`);
         },
         error: (err) => {
           this.salvando.set(false);
@@ -403,7 +487,7 @@ export class MinhaRotinaComponent implements OnInit {
             this.justificativaCtrl.reset('');
             this.modalReaberturaAberto.set(true);
           } else {
-            this.notificar(err.error?.message || 'Erro ao enviar rotina.', true);
+            this.toast.error(err.error?.message || 'Erro ao enviar rotina.');
           }
         }
       });
@@ -419,17 +503,12 @@ export class MinhaRotinaComponent implements OnInit {
         this.salvando.set(false);
         this.modalReaberturaAberto.set(false);
         this.carregarSemana();
-        this.notificar('Solicitação de reabertura enviada ao Diretor de Ensino.', false);
+        this.toast.success('Solicitação de reabertura enviada ao Diretor de Ensino.');
       },
       error: (err) => {
         this.salvando.set(false);
-        this.notificar(err.error?.message || 'Erro ao solicitar reabertura.', true);
+        this.toast.error(err.error?.message || 'Erro ao solicitar reabertura.');
       }
     });
-  }
-
-  private notificar(msg: string, erro: boolean): void {
-    this.mensagem.set(msg);
-    this.erroMensagem.set(erro);
   }
 }

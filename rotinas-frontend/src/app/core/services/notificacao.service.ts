@@ -14,7 +14,7 @@ export class NotificacaoService {
 
   carregarContagem() {
     this.http.get<{ total: number }>(`${this.base}/nao-lidas/contagem`)
-      .subscribe((res) => this.naoLidas.set(res.total));
+      .subscribe({ next: (res) => this.naoLidas.set(res.total), error: () => {} });
   }
 
   carregarLista() {
@@ -31,6 +31,15 @@ export class NotificacaoService {
       tap(() => {
         this.lista.update((arr) => arr.map((n) => (n.id === id ? { ...n, lida: true } : n)));
         this.naoLidas.update((v) => Math.max(0, v - 1));
+      })
+    );
+  }
+
+  marcarTodasComoLidas() {
+    return this.http.patch<void>(`${this.base}/todas-lidas`, {}).pipe(
+      tap(() => {
+        this.lista.update((arr) => arr.map((n) => ({ ...n, lida: true })));
+        this.naoLidas.set(0);
       })
     );
   }

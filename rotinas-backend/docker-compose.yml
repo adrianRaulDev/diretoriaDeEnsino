@@ -1,0 +1,29 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: rotinas-postgres
+    environment:
+      POSTGRES_DB: rotinas_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  api:
+    build: .
+    container_name: rotinas-api
+    depends_on:
+      - postgres
+    ports:
+      - "8080:8080"
+    environment:
+      DATABASE_URL: jdbc:postgresql://postgres:5432/rotinas_db
+      DATABASE_USER: postgres
+      DATABASE_PASSWORD: postgres
+      FRONTEND_URL: http://localhost:4200
+      JWT_SECRET: chave-secreta-local-para-docker-com-mais-de-32-caracteres!
+
+volumes:
+  pgdata:

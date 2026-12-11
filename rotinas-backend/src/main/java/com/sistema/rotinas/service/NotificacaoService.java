@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.UUID;
 
@@ -24,9 +25,12 @@ import java.util.UUID;
 public class NotificacaoService {
 
     private static final ZoneId ZONE_BR = ZoneId.of("America/Sao_Paulo");
+    private static final DateTimeFormatter DATE_BR = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private final NotificacaoRepository notificacaoRepository;
     private final UsuarioRepository usuarioRepository;
+    private final EmailService emailService;
+    private final EmailTemplateService templateService;
     private final DomainMapper mapper;
 
     @Transactional
@@ -48,6 +52,24 @@ public class NotificacaoService {
             .toList();
 
         notificacaoRepository.saveAll(notificacoes);
+
+        String appUrl = emailService.resolverAppUrlAtual();
+        String semanaBr = rotina.getDataInicioSemana().format(DATE_BR);
+        String supervisorNome = rotina.getUsuario().getNome();
+
+        for (Usuario dest : destinatarios) {
+            if (tipo == TipoNotificacao.ROTINA_ENVIADA) {
+                String html = templateService.templateRotinaEnviada(
+                    dest.getNome(), supervisorNome, semanaBr, rotina.getStatus().getLabel(), appUrl
+                );
+                emailService.enviarHtmlAssincrono(dest.getEmail(), "[Rotinas] Nova entrega - " + supervisorNome, html);
+            } else if (tipo == TipoNotificacao.SOLICITACAO_REABERTURA) {
+                String html = templateService.templateSolicitacaoReabertura(
+                    dest.getNome(), supervisorNome, semanaBr, rotina.getJustificativaAtraso(), appUrl
+                );
+                emailService.enviarHtmlAssincrono(dest.getEmail(), "[Rotinas] Solicitação de envio em atraso - " + supervisorNome, html);
+            }
+        }
     }
 
     @Transactional
@@ -62,6 +84,21 @@ public class NotificacaoService {
             .build();
 
         notificacaoRepository.save(notificacao);
+
+        if (tipo == TipoNotificacao.REABERTURA_LIBERADA) {
+            String diretorNome = rotina.getLiberadoPor() != null ? rotina.getLiberadoPor().getNome() : "Diretoria de Ensino";
+            String html = templateService.templateReaberturaLiberada(
+                destinatario.getNome(),
+                diretorNome,
+                rotina.getDataInicioSemana().format(DATE_BR),
+                emailService.resolverAppUrlAtual()
+            );
+            emailService.enviarHtmlAssincrono(
+                destinatario.getEmail(),
+                "[Rotinas] Envio em atraso liberado",
+                html
+            );
+        }
     }
 
     @Transactional(readOnly = true)
@@ -85,5 +122,12 @@ public class NotificacaoService {
 
         notificacao.setLida(true);
         notificacaoRepository.save(notificacao);
+    }
+
+    @Transactional
+    public void marcarTodasComoLidas(UUID destinatarioId) {
+        List<Notificacao> lista = notificacaoRepository.findTop30ByDestinatarioIdOrderByCriadoEmDesc(destinatarioId);
+        lista.forEach(n -> n.setLida(true));
+        notificacaoRepository.saveAll(lista);
     }
 }

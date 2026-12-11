@@ -3,6 +3,7 @@ import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DashboardService } from '../../core/services/dashboard.service';
 import { RotinaService } from '../../core/services/rotina.service';
+import { ToastService } from '../../core/services/toast.service';
 import {
   DashboardSemanalResponse,
   RotinaResponse,
@@ -24,7 +25,7 @@ import { formatarDataBr, obterSegundaFeira } from '../../core/utils/date.util';
 
       <div class="toolbar">
         <label class="inline-label">
-          Semana:
+          <span>Semana:</span>
           <input
             type="date"
             [ngModel]="semanaSelecionada()"
@@ -32,53 +33,91 @@ import { formatarDataBr, obterSegundaFeira } from '../../core/utils/date.util';
           />
         </label>
         <button class="btn-ghost" (click)="abrirConfigPrazo()">
-          Configurar Prazo
+          ⏱ Configurar Prazo
         </button>
         <button class="btn-primary" (click)="dashboardService.baixarGeral(semanaSelecionada(), 'pdf')">
-          Relatório Geral (PDF)
+          PDF Geral
         </button>
         <button class="btn-success" (click)="dashboardService.baixarGeral(semanaSelecionada(), 'excel')">
-          Relatório Geral (Excel)
+          Excel Geral
         </button>
       </div>
     </div>
 
+    <!-- Bento Grid com SVG Progress Ring (inspirado no VOLT.FIT) -->
     @if (resumo(); as r) {
-      <div class="kpi-grid">
-        <div class="kpi-card">
-          <span class="kpi-label">Total Equipe</span>
-          <strong class="kpi-value">{{ r.totalSupervisores }}</strong>
+      <div class="bento-hero">
+        <div class="card ring-card">
+          <div class="ring-wrap">
+            <svg viewBox="0 0 120 120" class="progress-ring">
+              <circle cx="60" cy="60" r="50" class="ring-track" />
+              <circle
+                cx="60"
+                cy="60"
+                r="50"
+                class="ring-fill"
+                [attr.stroke-dasharray]="circumference"
+                [attr.stroke-dashoffset]="ringOffset()"
+              />
+            </svg>
+            <div class="ring-center">
+              <strong>{{ taxaEntrega() }}%</strong>
+              <small>Entregues</small>
+            </div>
+          </div>
+          <div class="ring-meta">
+            <h3>Adesão Semanal</h3>
+            <p class="muted">
+              {{ r.entreguesNoPrazo + r.entreguesForaDoPrazo }} de {{ r.totalSupervisores }}
+              supervisores/coordenadores entregaram nesta semana.
+            </p>
+            <div class="legend-row">
+              <span class="leg"><i class="dot-green"></i> {{ r.entreguesNoPrazo }} no prazo</span>
+              <span class="leg"><i class="dot-red"></i> {{ r.entreguesForaDoPrazo }} atraso</span>
+              <span class="leg"><i class="dot-gray"></i> {{ r.pendentes }} pendentes</span>
+            </div>
+          </div>
         </div>
-        <div class="kpi-card kpi-green">
-          <span class="kpi-label">Entregues no Prazo</span>
-          <strong class="kpi-value">{{ r.entreguesNoPrazo }}</strong>
-        </div>
-        <div class="kpi-card kpi-red">
-          <span class="kpi-label">Fora do Prazo</span>
-          <strong class="kpi-value">{{ r.entreguesForaDoPrazo }}</strong>
-        </div>
-        <div class="kpi-card kpi-amber">
-          <span class="kpi-label">Aguardando Liberação</span>
-          <strong class="kpi-value">{{ r.aguardandoLiberacao }}</strong>
-        </div>
-        <div class="kpi-card kpi-gray">
-          <span class="kpi-label">Restam Entregar</span>
-          <strong class="kpi-value">{{ r.pendentes }}</strong>
+
+        <div class="kpi-grid-bento">
+          <div class="kpi-card kpi-green" (click)="filtroStatus.set('ENTREGUE_NO_PRAZO')">
+            <span class="kpi-label">Entregues no Prazo</span>
+            <strong class="kpi-value">{{ r.entreguesNoPrazo }}</strong>
+          </div>
+          <div class="kpi-card kpi-red" (click)="filtroStatus.set('ENTREGUE_FORA_DO_PRAZO')">
+            <span class="kpi-label">Fora do Prazo</span>
+            <strong class="kpi-value">{{ r.entreguesForaDoPrazo }}</strong>
+          </div>
+          <div class="kpi-card kpi-amber" (click)="filtroStatus.set('AGUARDANDO_LIBERACAO')">
+            <span class="kpi-label">Aguardando Liberação</span>
+            <strong class="kpi-value">{{ r.aguardandoLiberacao }}</strong>
+          </div>
+          <div class="kpi-card kpi-gray" (click)="filtroStatus.set('PENDENTE')">
+            <span class="kpi-label">Restam Entregar</span>
+            <strong class="kpi-value">{{ r.pendentes }}</strong>
+          </div>
         </div>
       </div>
-
-      @if (r.totalSupervisores > 0) {
-        <div class="progress-bar-stack" title="Distribuição semanal de entregas">
-          <div class="seg-green" [style.width.%]="(r.entreguesNoPrazo / r.totalSupervisores) * 100"></div>
-          <div class="seg-red" [style.width.%]="(r.entreguesForaDoPrazo / r.totalSupervisores) * 100"></div>
-          <div class="seg-gray" [style.width.%]="(r.pendentes / r.totalSupervisores) * 100"></div>
-        </div>
-      }
     }
 
     <section class="card">
       <div class="section-header">
-        <h3>Rotinas da Semana</h3>
+        <div>
+          <h3>Rotinas da Semana</h3>
+          <div class="filter-pills">
+            @for (op of statusFiltros; track op.valor) {
+              <button
+                type="button"
+                class="pill"
+                [class.active]="filtroStatus() === op.valor"
+                (click)="filtroStatus.set(op.valor)"
+              >
+                {{ op.label }}
+              </button>
+            }
+          </div>
+        </div>
+
         <div class="filters">
           <input
             type="text"
@@ -86,14 +125,6 @@ import { formatarDataBr, obterSegundaFeira } from '../../core/utils/date.util';
             [ngModel]="buscaResponsavel()"
             (ngModelChange)="buscaResponsavel.set($event)"
           />
-          <select [ngModel]="filtroStatus()" (ngModelChange)="filtroStatus.set($event)">
-            <option value="TODOS">Todos os status</option>
-            <option value="ENTREGUE_NO_PRAZO">No Prazo</option>
-            <option value="ENTREGUE_FORA_DO_PRAZO">Fora do Prazo</option>
-            <option value="AGUARDANDO_LIBERACAO">Aguardando Liberação</option>
-            <option value="LIBERADO_ATRASO">Liberado (Atraso)</option>
-            <option value="PENDENTE">Pendentes / Rascunho</option>
-          </select>
         </div>
       </div>
 
@@ -152,7 +183,12 @@ import { formatarDataBr, obterSegundaFeira } from '../../core/utils/date.util';
 
     <section class="card">
       <div class="section-header">
-        <h3>Visitas Mensais às Escolas Vinculadas</h3>
+        <div>
+          <h3>Visitas Mensais às Escolas Vinculadas</h3>
+          <p class="muted" style="margin:0.2rem 0 0;font-size:0.84rem;">
+            Acompanhamento de cobertura mensal por escola destinada
+          </p>
+        </div>
         <div class="filters">
           <input
             type="text"
@@ -180,14 +216,24 @@ import { formatarDataBr, obterSegundaFeira } from '../../core/utils/date.util';
             <tr>
               <th>Supervisor / Coordenador</th>
               <th>Escola Destinada</th>
-              <th>Visitas no Mês</th>
+              <th style="width: 220px;">Frequência no Mês</th>
+              <th style="width: 90px;">Visitas</th>
             </tr>
           </thead>
           <tbody>
             @for (v of visitasFiltradas(); track v.supervisor + v.escola) {
               <tr>
-                <td>{{ v.supervisor }}</td>
+                <td><strong>{{ v.supervisor }}</strong></td>
                 <td>{{ v.escola }}</td>
+                <td>
+                  <div class="mini-bar">
+                    <div
+                      class="mini-bar-fill"
+                      [class.zero]="v.totalVisitas === 0"
+                      [style.width.%]="larguraBarraVisita(v.totalVisitas)"
+                    ></div>
+                  </div>
+                </td>
                 <td>
                   <strong [class.text-danger]="v.totalVisitas === 0">
                     {{ v.totalVisitas }}
@@ -196,7 +242,7 @@ import { formatarDataBr, obterSegundaFeira } from '../../core/utils/date.util';
               </tr>
             } @empty {
               <tr>
-                <td colspan="3" class="empty-cell">Nenhum vínculo de escola cadastrado.</td>
+                <td colspan="4" class="empty-cell">Nenhum vínculo de escola cadastrado.</td>
               </tr>
             }
           </tbody>
@@ -260,26 +306,16 @@ import { formatarDataBr, obterSegundaFeira } from '../../core/utils/date.util';
 
           <div class="field">
             <label>Horário limite</label>
-            <input
-              type="time"
-              [ngModel]="prazoHora()"
-              (ngModelChange)="prazoHora.set($event)"
-            />
+            <input type="time" [ngModel]="prazoHora()" (ngModelChange)="prazoHora.set($event)" />
           </div>
 
           <label class="check-row">
-            <input
-              type="checkbox"
-              [ngModel]="aplicarRascunhos()"
-              (ngModelChange)="aplicarRascunhos.set($event)"
-            />
+            <input type="checkbox" [ngModel]="aplicarRascunhos()" (ngModelChange)="aplicarRascunhos.set($event)" />
             Aplicar também aos rascunhos já abertos desta semana em diante
           </label>
 
           @if (prazoAtualizadoInfo()) {
-            <p class="muted" style="margin-top: 0.75rem; font-size: 0.82rem;">
-              {{ prazoAtualizadoInfo() }}
-            </p>
+            <p class="muted" style="margin-top: 0.75rem; font-size: 0.82rem;">{{ prazoAtualizadoInfo() }}</p>
           }
 
           <div class="modal-actions" style="margin-top: 1rem;">
@@ -296,8 +332,19 @@ import { formatarDataBr, obterSegundaFeira } from '../../core/utils/date.util';
 export class DashboardComponent implements OnInit {
   dashboardService = inject(DashboardService);
   private rotinaService = inject(RotinaService);
+  private toast = inject(ToastService);
 
   formatarDataBr = formatarDataBr;
+  readonly circumference = 2 * Math.PI * 50;
+
+  statusFiltros = [
+    { valor: 'TODOS', label: 'Todos' },
+    { valor: 'ENTREGUE_NO_PRAZO', label: 'No Prazo' },
+    { valor: 'ENTREGUE_FORA_DO_PRAZO', label: 'Fora do Prazo' },
+    { valor: 'AGUARDANDO_LIBERACAO', label: 'Aguardando Liberação' },
+    { valor: 'PENDENTE', label: 'Pendentes' }
+  ];
+
   meses = [
     { valor: 1, nome: 'Janeiro' }, { valor: 2, nome: 'Fevereiro' }, { valor: 3, nome: 'Março' },
     { valor: 4, nome: 'Abril' }, { valor: 5, nome: 'Maio' }, { valor: 6, nome: 'Junho' },
@@ -335,6 +382,21 @@ export class DashboardComponent implements OnInit {
   prazoAtualizadoInfo = signal<string | null>(null);
   salvandoPrazo = signal(false);
 
+  taxaEntrega = computed(() => {
+    const r = this.resumo();
+    if (!r || r.totalSupervisores === 0) return 0;
+    return Math.round(((r.entreguesNoPrazo + r.entreguesForaDoPrazo) / r.totalSupervisores) * 100);
+  });
+
+  ringOffset = computed(() => {
+    return this.circumference * (1 - this.taxaEntrega() / 100);
+  });
+
+  maxVisitas = computed(() => {
+    const max = Math.max(...this.visitas().map((v) => v.totalVisitas), 1);
+    return max;
+  });
+
   entregasFiltradas = computed(() => {
     const lista = this.resumo()?.entregas ?? [];
     const status = this.filtroStatus();
@@ -345,7 +407,7 @@ export class DashboardComponent implements OnInit {
       const bateStatus =
         status === 'TODOS' ||
         (status === 'PENDENTE'
-          ? e.status === 'PENDENTE' || e.status === 'RASCUNHO'
+          ? e.status === 'PENDENTE' || e.status === 'RASCUNHO' || e.status === 'LIBERADO_ATRASO'
           : e.status === status);
       return bateNome && bateStatus;
     });
@@ -364,6 +426,11 @@ export class DashboardComponent implements OnInit {
   ngOnInit(): void {
     this.carregarResumo();
     this.carregarVisitas();
+  }
+
+  larguraBarraVisita(total: number): number {
+    if (total === 0) return 4;
+    return Math.min(100, Math.round((total / this.maxVisitas()) * 100));
   }
 
   alterarSemana(data: string): void {
@@ -420,19 +487,23 @@ export class DashboardComponent implements OnInit {
         next: () => {
           this.salvandoPrazo.set(false);
           this.modalPrazoAberto.set(false);
-          alert('Prazo semanal atualizado com sucesso!');
+          this.toast.success('Prazo semanal atualizado com sucesso!');
         },
         error: (err) => {
           this.salvandoPrazo.set(false);
-          alert(err.error?.message || 'Erro ao salvar configuração de prazo.');
+          this.toast.error(err.error?.message || 'Erro ao salvar configuração de prazo.');
         }
       });
   }
 
   liberarAtraso(rotinaId: string): void {
     if (!confirm('Confirmar liberação de envio em atraso para esta rotina?')) return;
-    this.rotinaService.liberarAtraso(rotinaId).subscribe(() => {
-      this.carregarResumo();
+    this.rotinaService.liberarAtraso(rotinaId).subscribe({
+      next: () => {
+        this.toast.success('Envio em atraso liberado e supervisor notificado.');
+        this.carregarResumo();
+      },
+      error: (err) => this.toast.error(err.error?.message || 'Erro ao liberar envio.')
     });
   }
 
