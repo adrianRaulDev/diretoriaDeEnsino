@@ -245,3 +245,21 @@ export interface RelatorioPeriodoResumoResponse {
   divisoesDisponiveis: string[];
   rotinas: RelatorioRotinaItemDto[];
 }
+
+export interface MeuHistoricoRotinaItem {
+  id: string;
+  dataInicioSemana: string;
+  prazoLimite: string;
+  status: StatusRotina;
+  statusLabel: string;
+  dataEnvio?: string | null;
+  editada: boolean;
+  versaoAtual: number;
+  ultimaEdicaoEm?: string | null;
+  statusEdicao: StatusEdicao;
+  motivoSolicitacaoEdicao?: string | null;
+  justificativaAtraso?: string | null;
+  justificativaPdfNome?: string | null;
+  totalTurnos: number;
+  totalVisitasCampo: number;
+}

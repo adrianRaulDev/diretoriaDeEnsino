@@ -1,6 +1,7 @@
 package com.sistema.rotinas.controller;
 
 import com.sistema.rotinas.domain.entity.Usuario;
+import com.sistema.rotinas.domain.enums.StatusRotina;
 import com.sistema.rotinas.dto.admin.EscolaResponse;
 import com.sistema.rotinas.dto.rotina.*;
 import com.sistema.rotinas.service.RotinaService;
@@ -43,6 +44,16 @@ public class RotinaController {
         @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataInicioSemana
     ) {
         return ResponseEntity.ok(rotinaService.buscarOuCriarRascunho(usuario, dataInicioSemana));
+    }
+
+    @GetMapping("/meu-historico")
+    @PreAuthorize("hasAnyRole('SUPERVISOR', 'ADMIN')")
+    public ResponseEntity<List<MeuHistoricoRotinaItemResponse>> listarMeuHistorico(
+        @AuthenticationPrincipal Usuario usuario,
+        @RequestParam(required = false) Integer ano,
+        @RequestParam(required = false) StatusRotina status
+    ) {
+        return ResponseEntity.ok(rotinaService.listarMeuHistorico(usuario, ano, status));
     }
 
     @GetMapping("/{rotinaId}")

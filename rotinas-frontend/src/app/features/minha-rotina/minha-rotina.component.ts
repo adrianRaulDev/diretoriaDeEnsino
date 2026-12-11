@@ -9,6 +9,7 @@ import {
   ReactiveFormsModule,
   Validators
 } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { switchMap } from 'rxjs';
 import { RotinaService } from '../../core/services/rotina.service';
 import { DashboardService } from '../../core/services/dashboard.service';
@@ -401,6 +402,7 @@ interface DiaConfig {
 })
 export class MinhaRotinaComponent implements OnInit {
   private fb = inject(FormBuilder);
+  private route = inject(ActivatedRoute);
   private rotinaService = inject(RotinaService);
   dashboardService = inject(DashboardService);
   private toast = inject(ToastService);
@@ -474,6 +476,10 @@ export class MinhaRotinaComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    const semanaParam = this.route.snapshot.queryParamMap.get('semana');
+    if (semanaParam && /^\d{4}-\d{2}-\d{2}$/.test(semanaParam)) {
+      this.semanaSelecionada.set(obterSegundaFeira(semanaParam));
+    }
     this.rotinaService.listarMinhasEscolas().subscribe({
       next: (list) => this.escolas.set(list),
       error: () => {}

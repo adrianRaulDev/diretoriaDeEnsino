@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
-import { EscolaResponse, ItemRotaDto, RotinaResponse, RotinaVersaoResponse } from '../models/api.models';
+import { EscolaResponse, ItemRotaDto, MeuHistoricoRotinaItem, RotinaResponse, RotinaVersaoResponse } from '../models/api.models';
 
 @Injectable({ providedIn: 'root' })
 export class RotinaService {
@@ -11,6 +11,13 @@ export class RotinaService {
   buscarOuCriarSemana(dataInicioSemana: string) {
     const params = new HttpParams().set('dataInicioSemana', dataInicioSemana);
     return this.http.get<RotinaResponse>(`${this.base}/minha-semana`, { params });
+  }
+
+  listarMeuHistorico(ano?: number | null, status?: string | null) {
+    let params = new HttpParams();
+    if (ano) params = params.set('ano', String(ano));
+    if (status) params = params.set('status', status);
+    return this.http.get<MeuHistoricoRotinaItem[]>(`${this.base}/meu-historico`, { params });
   }
 
   buscarPorId(rotinaId: string) {

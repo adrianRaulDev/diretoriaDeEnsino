@@ -9,6 +9,7 @@ import com.sistema.rotinas.domain.entity.Usuario;
 import com.sistema.rotinas.domain.enums.*;
 import com.sistema.rotinas.dto.rotina.ItemRotaRequest;
 import com.sistema.rotinas.dto.rotina.RotinaResponse;
+import com.sistema.rotinas.dto.rotina.MeuHistoricoRotinaItemResponse;
 import com.sistema.rotinas.dto.rotina.SalvarRascunhoRequest;
 import com.sistema.rotinas.exception.BusinessException;
 import com.sistema.rotinas.exception.PrazoExpiradoException;
@@ -229,6 +230,32 @@ class RotinaServiceTest {
 
         assertThatThrownBy(() -> rotinaService.enviarRotina(rotina.getId(), supervisor))
             .isInstanceOf(PrazoExpiradoException.class);
+    }
+
+    @Test
+    @DisplayName("Deve listar histórico de rotinas enviadas do supervisor com filtro opcional por ano")
+    void deveListarHistoricoDoSupervisorComFiltroDeAno() {
+        RotinaSemanal r2026 = criarRotinaComTurnos(StatusRotina.ENTREGUE_NO_PRAZO, LocalDateTime.now(ZONE_BR).plusHours(2), 10);
+        r2026.setDataInicioSemana(LocalDate.of(2026, 12, 7));
+        r2026.setEditada(true);
+        r2026.setVersaoAtual(2);
+
+        RotinaSemanal r2025 = criarRotinaComTurnos(StatusRotina.ENTREGUE_FORA_DO_PRAZO, LocalDateTime.now(ZONE_BR).minusYears(1), 10);
+        r2025.setDataInicioSemana(LocalDate.of(2025, 11, 3));
+
+        when(rotinaRepository.findByUsuarioIdAndStatusInOrderByDataInicioSemanaDesc(
+            eq(supervisor.getId()),
+            eq(List.of(StatusRotina.ENTREGUE_NO_PRAZO, StatusRotina.ENTREGUE_FORA_DO_PRAZO))
+        )).thenReturn(List.of(r2026, r2025));
+
+        List<MeuHistoricoRotinaItemResponse> somente2026 = rotinaService.listarMeuHistorico(supervisor, 2026, null);
+
+        assertThat(somente2026).hasSize(1);
+        assertThat(somente2026.get(0).dataInicioSemana()).isEqualTo(LocalDate.of(2026, 12, 7));
+        assertThat(somente2026.get(0).editada()).isTrue();
+        assertThat(somente2026.get(0).versaoAtual()).isEqualTo(2);
+        assertThat(somente2026.get(0).totalTurnos()).isEqualTo(10);
+        assertThat(somente2026.get(0).totalVisitasCampo()).isEqualTo(10);
     }
 
     private RotinaSemanal criarRotinaComTurnos(StatusRotina status, LocalDateTime prazoLimite, int quantidadeTurnos) {

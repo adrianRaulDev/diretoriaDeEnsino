@@ -80,6 +80,40 @@ public class RotinaService {
     }
 
     @Transactional(readOnly = true)
+    public List<MeuHistoricoRotinaItemResponse> listarMeuHistorico(
+        Usuario usuario,
+        Integer ano,
+        StatusRotina status
+    ) {
+        List<StatusRotina> statuses = (status == StatusRotina.ENTREGUE_NO_PRAZO || status == StatusRotina.ENTREGUE_FORA_DO_PRAZO)
+            ? List.of(status)
+            : List.of(StatusRotina.ENTREGUE_NO_PRAZO, StatusRotina.ENTREGUE_FORA_DO_PRAZO);
+
+        return rotinaRepository
+            .findByUsuarioIdAndStatusInOrderByDataInicioSemanaDesc(usuario.getId(), statuses)
+            .stream()
+            .filter(r -> ano == null || r.getDataInicioSemana().getYear() == ano)
+            .map(r -> new MeuHistoricoRotinaItemResponse(
+                r.getId(),
+                r.getDataInicioSemana(),
+                r.getPrazoLimite(),
+                r.getStatus(),
+                r.getStatus().getLabel(),
+                r.getDataEnvio(),
+                Boolean.TRUE.equals(r.getEditada()),
+                r.getVersaoAtual() != null ? r.getVersaoAtual() : 1,
+                r.getUltimaEdicaoEm(),
+                r.getStatusEdicao() != null ? r.getStatusEdicao() : StatusEdicao.NENHUMA,
+                r.getMotivoSolicitacaoEdicao(),
+                r.getJustificativaAtraso(),
+                r.getJustificativaPdfNome(),
+                r.getItens().size(),
+                r.getItens().stream().filter(i -> i.getDeslocamento() == Deslocamento.APLICA).count()
+            ))
+            .toList();
+    }
+
+    @Transactional(readOnly = true)
     public RotinaResponse buscarDetalhada(UUID rotinaId, Usuario solicitante) {
         RotinaSemanal rotina = rotinaRepository.findDetailedById(rotinaId)
             .orElseThrow(() -> new EntityNotFoundException("Rotina não encontrada."));
