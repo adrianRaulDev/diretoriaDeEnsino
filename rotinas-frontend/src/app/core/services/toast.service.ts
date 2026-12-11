@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+﻿import { Injectable, signal } from '@angular/core';
 
 export type ToastType = 'success' | 'error' | 'info' | 'warning';
 
@@ -17,6 +17,10 @@ export class ToastService {
     const id = ++this.counter;
     this.toasts.update((list) => [...list, { id, text, type }]);
     setTimeout(() => this.dismiss(id), durationMs);
+  }
+
+  info(text: string): void {
+    this.show(text, 'info');
   }
 
   success(text: string): void {
