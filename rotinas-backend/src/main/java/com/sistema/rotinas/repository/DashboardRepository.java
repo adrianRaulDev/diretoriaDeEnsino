@@ -22,7 +22,14 @@ public interface DashboardRepository extends JpaRepository<RotinaSemanal, UUID> 
             COALESCE(r.status, 'PENDENTE') AS status,
             r.id AS rotinaId,
             r.data_envio AS dataEnvio,
-            r.justificativa_atraso AS justificativaAtraso
+            r.justificativa_atraso AS justificativaAtraso,
+            r.justificativa_pdf_nome AS justificativaPdfNome,
+            r.justificativa_pdf_tamanho AS justificativaPdfTamanho,
+            COALESCE(r.editada, FALSE) AS editada,
+            COALESCE(r.versao_atual, 1) AS versaoAtual,
+            r.ultima_edicao_em AS ultimaEdicaoEm,
+            COALESCE(r.status_edicao, 'NENHUMA') AS statusEdicao,
+            r.motivo_solicitacao_edicao AS motivoSolicitacaoEdicao
         FROM usuarios u
         LEFT JOIN rotinas_semanais r
             ON r.usuario_id = u.id AND r.data_inicio_semana = :inicioSemana

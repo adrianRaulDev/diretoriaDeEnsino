@@ -68,6 +68,17 @@ public class NotificacaoService {
                     dest.getNome(), supervisorNome, semanaBr, rotina.getJustificativaAtraso(), appUrl
                 );
                 emailService.enviarHtmlAssincrono(dest.getEmail(), "[Rotinas] Solicitação de envio em atraso - " + supervisorNome, html);
+            } else if (tipo == TipoNotificacao.SOLICITACAO_EDICAO) {
+                String html = templateService.templateSolicitacaoEdicao(
+                    dest.getNome(), supervisorNome, semanaBr, rotina.getStatus().getLabel(), rotina.getMotivoSolicitacaoEdicao(), appUrl
+                );
+                emailService.enviarHtmlAssincrono(dest.getEmail(), "[Rotinas] Solicitação de edição - " + supervisorNome, html);
+            } else if (tipo == TipoNotificacao.ROTINA_EDITADA) {
+                int versao = rotina.getVersaoAtual() != null ? rotina.getVersaoAtual() : 2;
+                String html = templateService.templateRotinaEditada(
+                    dest.getNome(), supervisorNome, semanaBr, versao, rotina.getStatus().getLabel(), appUrl
+                );
+                emailService.enviarHtmlAssincrono(dest.getEmail(), "[Rotinas] Rotina editada (v" + versao + ") - " + supervisorNome, html);
             }
         }
     }
@@ -85,19 +96,23 @@ public class NotificacaoService {
 
         notificacaoRepository.save(notificacao);
 
+        String appUrl = emailService.resolverAppUrlAtual();
+        String semanaBr = rotina.getDataInicioSemana().format(DATE_BR);
+
         if (tipo == TipoNotificacao.REABERTURA_LIBERADA) {
             String diretorNome = rotina.getLiberadoPor() != null ? rotina.getLiberadoPor().getNome() : "Diretoria de Ensino";
-            String html = templateService.templateReaberturaLiberada(
-                destinatario.getNome(),
-                diretorNome,
-                rotina.getDataInicioSemana().format(DATE_BR),
-                emailService.resolverAppUrlAtual()
+            String html = templateService.templateReaberturaLiberada(destinatario.getNome(), diretorNome, semanaBr, appUrl);
+            emailService.enviarHtmlAssincrono(destinatario.getEmail(), "[Rotinas] Envio em atraso liberado", html);
+        } else if (tipo == TipoNotificacao.EDICAO_APROVADA) {
+            String diretorNome = rotina.getEdicaoAnalisadaPor() != null ? rotina.getEdicaoAnalisadaPor().getNome() : "Diretoria de Ensino";
+            String html = templateService.templateEdicaoAprovada(destinatario.getNome(), diretorNome, semanaBr, appUrl);
+            emailService.enviarHtmlAssincrono(destinatario.getEmail(), "[Rotinas] Edição de rotina aprovada", html);
+        } else if (tipo == TipoNotificacao.EDICAO_RECUSADA) {
+            String diretorNome = rotina.getEdicaoAnalisadaPor() != null ? rotina.getEdicaoAnalisadaPor().getNome() : "Diretoria de Ensino";
+            String html = templateService.templateEdicaoRecusada(
+                destinatario.getNome(), diretorNome, semanaBr, rotina.getMotivoRecusaEdicao(), appUrl
             );
-            emailService.enviarHtmlAssincrono(
-                destinatario.getEmail(),
-                "[Rotinas] Envio em atraso liberado",
-                html
-            );
+            emailService.enviarHtmlAssincrono(destinatario.getEmail(), "[Rotinas] Solicitação de edição recusada", html);
         }
     }
 

@@ -4,13 +4,14 @@ import { FormsModule } from '@angular/forms';
 import { DashboardService } from '../../core/services/dashboard.service';
 import { RotinaService } from '../../core/services/rotina.service';
 import { AppPreferencesService } from '../../core/services/app-preferences.service';
+import { RotinaHistoricoModalComponent } from '../../shared/rotina-historico-modal.component';
 import { ResumoEntregaSemanal, RotinaResponse, StatusRotina } from '../../core/models/api.models';
 import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/date.util';
 
 @Component({
   selector: 'app-relatorios',
   standalone: true,
-  imports: [CommonModule, FormsModule, DatePipe],
+  imports: [CommonModule, FormsModule, DatePipe, RotinaHistoricoModalComponent],
   template: `
     <div class="no-print">
       <div class="page-header">
@@ -62,13 +63,23 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
                     }
                   </td>
                   <td>
-                    <span class="status-badge" [attr.data-status]="item.status">
-                      {{ labelStatus(item.status) }}
-                    </span>
+                    <div class="status-cell-wrap">
+                      <span class="status-badge" [attr.data-status]="item.status">
+                        {{ labelStatus(item.status) }}
+                      </span>
+                      @if (item.editada) {
+                        <span class="edited-badge">Editada · v{{ item.versaoAtual || 2 }}</span>
+                      }
+                    </div>
                   </td>
                   <td class="tabular">{{ item.dataEnvio ? (item.dataEnvio | date:'dd/MM/yyyy HH:mm') : '—' }}</td>
                   <td>
                     <div class="actions-col" style="justify-content:flex-end;">
+                      @if (item.rotinaId && item.editada) {
+                        <button type="button" class="btn-xs btn-ghost" (click)="abrirHistorico(item)">
+                          Histórico
+                        </button>
+                      }
                       @if (item.rotinaId) {
                         <button type="button" class="btn-xs btn-ghost" (click)="visualizar(item.rotinaId)">
                           Pré-visualizar A4
@@ -111,6 +122,11 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
               <div><span class="muted">Função:</span> <strong>{{ det.funcao === 'COORDENADOR' ? 'Coordenador' : 'Supervisor' }}</strong></div>
               <div><span class="muted">Semana:</span> <strong>{{ formatarDataBr(det.dataInicioSemana) }} a {{ formatarDataBr(somarDias(det.dataInicioSemana, 4)) }}</strong></div>
               <div><span class="muted">Enviado em:</span> <strong>{{ det.dataEnvio ? (det.dataEnvio | date:'dd/MM/yyyy HH:mm') : '—' }}</strong></div>
+              @if (det.editada) {
+                <div style="grid-column:1/-1;">
+                  <span class="edited-badge">Editada · v{{ det.versaoAtual }}</span>
+                </div>
+              }
             </div>
 
             <div class="table-wrap">
@@ -152,6 +168,12 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
         </div>
       </div>
     }
+
+    <app-rotina-historico-modal
+      [rotinaId]="historicoRotinaId()"
+      [titulo]="historicoTitulo()"
+      (fechar)="historicoRotinaId.set(null)"
+    />
   `
 })
 export class RelatoriosComponent implements OnInit {
@@ -165,6 +187,8 @@ export class RelatoriosComponent implements OnInit {
 
   entregas = signal<ResumoEntregaSemanal[]>([]);
   rotinaSelecionada = signal<RotinaResponse | null>(null);
+  historicoRotinaId = signal<string | null>(null);
+  historicoTitulo = signal<string | null>(null);
 
   entregues = computed(() =>
     this.entregas().filter(
@@ -188,6 +212,12 @@ export class RelatoriosComponent implements OnInit {
 
   visualizar(rotinaId: string): void {
     this.rotinaService.buscarPorId(rotinaId).subscribe((res) => this.rotinaSelecionada.set(res));
+  }
+
+  abrirHistorico(item: ResumoEntregaSemanal): void {
+    if (!item.rotinaId) return;
+    this.historicoTitulo.set(`${item.responsavel} — Semana ${formatarDataBr(this.semana())}`);
+    this.historicoRotinaId.set(item.rotinaId);
   }
 
   imprimir(): void {

@@ -1,23 +1,26 @@
 package com.sistema.rotinas.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sistema.rotinas.domain.entity.*;
 import com.sistema.rotinas.domain.enums.*;
 import com.sistema.rotinas.dto.admin.EscolaResponse;
-import com.sistema.rotinas.dto.rotina.ItemRotaRequest;
-import com.sistema.rotinas.dto.rotina.RotinaResponse;
-import com.sistema.rotinas.dto.rotina.SalvarRascunhoRequest;
+import com.sistema.rotinas.dto.rotina.*;
 import com.sistema.rotinas.exception.BusinessException;
 import com.sistema.rotinas.exception.PrazoExpiradoException;
 import com.sistema.rotinas.mapper.DomainMapper;
 import com.sistema.rotinas.repository.EscolaRepository;
 import com.sistema.rotinas.repository.RotinaSemanalRepository;
+import com.sistema.rotinas.repository.RotinaVersaoRepository;
 import com.sistema.rotinas.repository.UsuarioRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -25,6 +28,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.TemporalAdjusters;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -33,13 +37,18 @@ public class RotinaService {
     private static final ZoneId ZONE_BR = ZoneId.of("America/Sao_Paulo");
     private static final DateTimeFormatter DATE_BR = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final int TOTAL_TURNOS_SEMANA = 10;
+    private static final long MAX_PDF_BYTES = 5L * 1024L * 1024L;
 
     private final RotinaSemanalRepository rotinaRepository;
+    private final RotinaVersaoRepository rotinaVersaoRepository;
     private final EscolaRepository escolaRepository;
     private final UsuarioRepository usuarioRepository;
     private final NotificacaoService notificacaoService;
     private final ConfiguracaoPrazoService configuracaoPrazoService;
     private final DomainMapper mapper;
+    private final ObjectMapper objectMapper;
+
+    public record PdfAnexoDownload(String nomeArquivo, byte[] dados) {}
 
     @Transactional(readOnly = true)
     public List<EscolaResponse> listarMinhasEscolas(Usuario usuario) {
@@ -75,11 +84,7 @@ public class RotinaService {
         RotinaSemanal rotina = rotinaRepository.findDetailedById(rotinaId)
             .orElseThrow(() -> new EntityNotFoundException("Rotina não encontrada."));
 
-        if (solicitante.getPerfil() == Perfil.SUPERVISOR
-            && !rotina.getUsuario().getId().equals(solicitante.getId())) {
-            throw new AccessDeniedException("Você só pode visualizar suas próprias rotinas.");
-        }
-
+        validarAcessoLeitura(rotina, solicitante);
         return mapper.toRotinaResponse(rotina);
     }
 
@@ -90,13 +95,12 @@ public class RotinaService {
 
         if (rotina.getStatus() != StatusRotina.RASCUNHO
             && rotina.getStatus() != StatusRotina.LIBERADO_ATRASO) {
-            throw new BusinessException("Esta rotina não pode mais ser editada no status atual: "
+            throw new BusinessException("Esta rotina não pode mais ser editada como rascunho no status atual: "
                 + rotina.getStatus().getLabel());
         }
 
         validarDuplicidadeTurnos(request.itens());
 
-        // Limpa e faz flush antes de inserir para evitar conflito na constraint uk_rotina_dia_turno
         rotina.getItens().clear();
         rotinaRepository.saveAndFlush(rotina);
 
@@ -115,8 +119,7 @@ public class RotinaService {
         RotinaSemanal rotina = rotinaRepository.findByIdAndUsuarioId(rotinaId, supervisor.getId())
             .orElseThrow(() -> new EntityNotFoundException("Rotina não encontrada."));
 
-        if (rotina.getStatus() == StatusRotina.ENTREGUE_NO_PRAZO
-            || rotina.getStatus() == StatusRotina.ENTREGUE_FORA_DO_PRAZO) {
+        if (isEntregue(rotina.getStatus())) {
             throw new BusinessException("Esta rotina já foi enviada.");
         }
 
@@ -163,26 +166,65 @@ public class RotinaService {
 
     @Transactional
     public void solicitarReabertura(UUID rotinaId, Usuario supervisor, String justificativa) {
+        solicitarReaberturaComPdf(rotinaId, supervisor, justificativa, null);
+    }
+
+    @Transactional
+    public void solicitarReaberturaComPdf(
+        UUID rotinaId,
+        Usuario supervisor,
+        String justificativa,
+        MultipartFile arquivoPdf
+    ) {
+        if (justificativa == null || justificativa.trim().length() < 10) {
+            throw new BusinessException("A justificativa do atraso deve ter pelo menos 10 caracteres.");
+        }
+
         RotinaSemanal rotina = rotinaRepository.findByIdAndUsuarioId(rotinaId, supervisor.getId())
             .orElseThrow(() -> new EntityNotFoundException("Rotina não encontrada."));
 
-        if (rotina.getStatus() == StatusRotina.ENTREGUE_NO_PRAZO
-            || rotina.getStatus() == StatusRotina.ENTREGUE_FORA_DO_PRAZO) {
+        if (isEntregue(rotina.getStatus())) {
             throw new BusinessException("Esta rotina já foi entregue.");
+        }
+
+        if (arquivoPdf != null && !arquivoPdf.isEmpty()) {
+            validarEAnexarPdf(rotina, arquivoPdf);
         }
 
         rotina.setStatus(StatusRotina.AGUARDANDO_LIBERACAO);
         rotina.setJustificativaAtraso(justificativa.trim());
         rotinaRepository.save(rotina);
 
+        String sufixoAnexo = rotina.getJustificativaPdfNome() != null
+            ? " [Anexo PDF: " + rotina.getJustificativaPdfNome() + "]"
+            : "";
+
         notificacaoService.notificarDiretores(
             rotina,
             TipoNotificacao.SOLICITACAO_REABERTURA,
-            String.format("%s solicitou reabertura da semana de %s. Justificativa: \"%s\"",
+            String.format("%s solicitou reabertura da semana de %s. Justificativa: \"%s\"%s",
                 supervisor.getNome(),
                 rotina.getDataInicioSemana().format(DATE_BR),
-                justificativa.trim())
+                justificativa.trim(),
+                sufixoAnexo)
         );
+    }
+
+    @Transactional(readOnly = true)
+    public PdfAnexoDownload baixarJustificativaPdf(UUID rotinaId, Usuario solicitante) {
+        RotinaSemanal rotina = rotinaRepository.findById(rotinaId)
+            .orElseThrow(() -> new EntityNotFoundException("Rotina não encontrada."));
+
+        validarAcessoLeitura(rotina, solicitante);
+
+        if (rotina.getJustificativaPdfDados() == null || rotina.getJustificativaPdfDados().length == 0) {
+            throw new EntityNotFoundException("Nenhum anexo PDF encontrado para esta rotina.");
+        }
+
+        String nome = rotina.getJustificativaPdfNome() != null
+            ? rotina.getJustificativaPdfNome()
+            : "justificativa.pdf";
+        return new PdfAnexoDownload(nome, rotina.getJustificativaPdfDados());
     }
 
     @Transactional
@@ -190,8 +232,7 @@ public class RotinaService {
         RotinaSemanal rotina = rotinaRepository.findDetailedById(rotinaId)
             .orElseThrow(() -> new EntityNotFoundException("Rotina não encontrada."));
 
-        if (rotina.getStatus() == StatusRotina.ENTREGUE_NO_PRAZO
-            || rotina.getStatus() == StatusRotina.ENTREGUE_FORA_DO_PRAZO) {
+        if (isEntregue(rotina.getStatus())) {
             throw new BusinessException("Não é possível liberar uma rotina que já foi entregue.");
         }
 
@@ -210,12 +251,326 @@ public class RotinaService {
         );
     }
 
+    // =========================================================================
+    // FLUXO DE EDIÇÃO PÓS-ENVIO COM APROVAÇÃO DO DIRETOR E VERSIONAMENTO
+    // =========================================================================
+
+    @Transactional
+    public RotinaResponse solicitarEdicao(UUID rotinaId, Usuario supervisor, String motivo) {
+        if (motivo == null || motivo.trim().length() < 10) {
+            throw new BusinessException("Informe um motivo com pelo menos 10 caracteres.");
+        }
+
+        RotinaSemanal rotina = rotinaRepository.findByIdAndUsuarioId(rotinaId, supervisor.getId())
+            .orElseThrow(() -> new EntityNotFoundException("Rotina não encontrada."));
+
+        if (!isEntregue(rotina.getStatus())) {
+            throw new BusinessException("Somente rotinas já enviadas precisam de solicitação de edição.");
+        }
+
+        if (rotina.getStatusEdicao() == StatusEdicao.AGUARDANDO_APROVACAO) {
+            throw new BusinessException("Já existe uma solicitação de edição aguardando análise do Diretor de Ensino.");
+        }
+
+        if (rotina.getStatusEdicao() == StatusEdicao.LIBERADA) {
+            throw new BusinessException("A edição desta rotina já está liberada. Faça os ajustes e confirme.");
+        }
+
+        rotina.setStatusEdicao(StatusEdicao.AGUARDANDO_APROVACAO);
+        rotina.setMotivoSolicitacaoEdicao(motivo.trim());
+        rotina.setMotivoRecusaEdicao(null);
+
+        RotinaSemanal salva = rotinaRepository.save(rotina);
+
+        notificacaoService.notificarDiretores(
+            salva,
+            TipoNotificacao.SOLICITACAO_EDICAO,
+            String.format("%s solicitou permissão para editar a rotina da semana de %s (%s). Motivo: \"%s\"",
+                supervisor.getNome(),
+                salva.getDataInicioSemana().format(DATE_BR),
+                salva.getStatus().getLabel(),
+                motivo.trim())
+        );
+
+        return mapper.toRotinaResponse(salva);
+    }
+
+    @Transactional
+    public void aprovarEdicao(UUID rotinaId, Usuario diretor) {
+        RotinaSemanal rotina = rotinaRepository.findDetailedById(rotinaId)
+            .orElseThrow(() -> new EntityNotFoundException("Rotina não encontrada."));
+
+        if (!isEntregue(rotina.getStatus()) || rotina.getStatusEdicao() != StatusEdicao.AGUARDANDO_APROVACAO) {
+            throw new BusinessException("Não há solicitação de edição pendente para esta rotina.");
+        }
+
+        rotina.setStatusEdicao(StatusEdicao.LIBERADA);
+        rotina.setEdicaoAnalisadaPor(diretor);
+        rotina.setEdicaoAnalisadaEm(LocalDateTime.now(ZONE_BR));
+        rotina.setMotivoRecusaEdicao(null);
+        rotinaRepository.save(rotina);
+
+        notificacaoService.notificarUsuario(
+            rotina.getUsuario(),
+            rotina,
+            TipoNotificacao.EDICAO_APROVADA,
+            String.format("%s aprovou sua solicitação de edição para a semana de %s. O status original (%s) será mantido.",
+                diretor.getNome(),
+                rotina.getDataInicioSemana().format(DATE_BR),
+                rotina.getStatus().getLabel())
+        );
+    }
+
+    @Transactional
+    public void recusarEdicao(UUID rotinaId, Usuario diretor, String motivoRecusa) {
+        RotinaSemanal rotina = rotinaRepository.findDetailedById(rotinaId)
+            .orElseThrow(() -> new EntityNotFoundException("Rotina não encontrada."));
+
+        if (!isEntregue(rotina.getStatus()) || rotina.getStatusEdicao() != StatusEdicao.AGUARDANDO_APROVACAO) {
+            throw new BusinessException("Não há solicitação de edição pendente para esta rotina.");
+        }
+
+        String motivoLimpo = motivoRecusa != null && !motivoRecusa.isBlank() ? motivoRecusa.trim() : null;
+        rotina.setStatusEdicao(StatusEdicao.RECUSADA);
+        rotina.setMotivoRecusaEdicao(motivoLimpo);
+        rotina.setEdicaoAnalisadaPor(diretor);
+        rotina.setEdicaoAnalisadaEm(LocalDateTime.now(ZONE_BR));
+        rotinaRepository.save(rotina);
+
+        String sufixo = motivoLimpo != null ? " Observação: \"" + motivoLimpo + "\"" : "";
+        notificacaoService.notificarUsuario(
+            rotina.getUsuario(),
+            rotina,
+            TipoNotificacao.EDICAO_RECUSADA,
+            String.format("%s não aprovou a solicitação de edição da semana de %s.%s",
+                diretor.getNome(),
+                rotina.getDataInicioSemana().format(DATE_BR),
+                sufixo)
+        );
+    }
+
+    @Transactional
+    public RotinaResponse concluirEdicao(UUID rotinaId, Usuario supervisor, SalvarRascunhoRequest request) {
+        RotinaSemanal rotina = rotinaRepository.findByIdAndUsuarioId(rotinaId, supervisor.getId())
+            .orElseThrow(() -> new EntityNotFoundException("Rotina não encontrada."));
+
+        if (!isEntregue(rotina.getStatus())) {
+            throw new BusinessException("Esta rotina ainda não foi enviada.");
+        }
+
+        if (rotina.getStatusEdicao() != StatusEdicao.LIBERADA) {
+            throw new BusinessException("A edição desta rotina precisa ser aprovada pelo Diretor de Ensino.");
+        }
+
+        validarDuplicidadeTurnos(request.itens());
+        if (request.itens().size() < TOTAL_TURNOS_SEMANA) {
+            throw new BusinessException("Mantenha todos os 10 turnos preenchidos para concluir a edição.");
+        }
+
+        // Snapshot dos itens anteriores ordenados
+        List<ItemRotaResponse> itensAntigosDto = rotina.getItens().stream()
+            .sorted(Comparator.comparing(ItemRota::getDataAtividade).thenComparing(ItemRota::getTurno))
+            .map(mapper::toItemRotaResponse)
+            .toList();
+
+        // Converte os novos itens para comparar antes de sobrescrever
+        List<ItemRota> novosItensEntidade = request.itens().stream()
+            .map(req -> converterParaEntidade(req, rotina))
+            .toList();
+
+        List<ItemRotaResponse> itensNovosDto = novosItensEntidade.stream()
+            .sorted(Comparator.comparing(ItemRota::getDataAtividade).thenComparing(ItemRota::getTurno))
+            .map(mapper::toItemRotaResponse)
+            .toList();
+
+        List<AlteracaoCampoDto> alteracoes = calcularAlteracoes(itensAntigosDto, itensNovosDto);
+        if (alteracoes.isEmpty()) {
+            throw new BusinessException("Faça pelo menos uma alteração nos turnos antes de confirmar a edição.");
+        }
+
+        LocalDateTime agora = LocalDateTime.now(ZONE_BR);
+        int versaoArquivada = rotina.getVersaoAtual() != null ? rotina.getVersaoAtual() : 1;
+        String aprovadorNome = rotina.getEdicaoAnalisadaPor() != null
+            ? rotina.getEdicaoAnalisadaPor().getNome()
+            : "Diretoria de Ensino";
+
+        // Arquiva a versão antiga + log de alterações
+        RotinaVersao versao = RotinaVersao.builder()
+            .rotina(rotina)
+            .numeroVersao(versaoArquivada)
+            .statusNoMomento(rotina.getStatus())
+            .motivoEdicao(rotina.getMotivoSolicitacaoEdicao())
+            .alteradoPorNome(supervisor.getNome())
+            .aprovadoPorNome(aprovadorNome)
+            .itensJson(serializarJson(itensAntigosDto))
+            .alteracoesJson(serializarJson(alteracoes))
+            .criadoEm(agora)
+            .build();
+        rotinaVersaoRepository.save(versao);
+
+        // Substitui itens preservando status original (ENTREGUE_NO_PRAZO ou ENTREGUE_FORA_DO_PRAZO)
+        rotina.getItens().clear();
+        rotinaRepository.saveAndFlush(rotina);
+        rotina.adicionarItens(novosItensEntidade);
+
+        rotina.setEditada(true);
+        rotina.setVersaoAtual(versaoArquivada + 1);
+        rotina.setUltimaEdicaoEm(agora);
+        rotina.setStatusEdicao(StatusEdicao.NENHUMA);
+
+        RotinaSemanal salva = rotinaRepository.save(rotina);
+
+        notificacaoService.notificarDiretores(
+            salva,
+            TipoNotificacao.ROTINA_EDITADA,
+            String.format("%s concluiu a edição da rotina da semana de %s (v%d · %s · %d alteração(ões)).",
+                supervisor.getNome(),
+                salva.getDataInicioSemana().format(DATE_BR),
+                salva.getVersaoAtual(),
+                salva.getStatus().getLabel(),
+                alteracoes.size())
+        );
+
+        return mapper.toRotinaResponse(salva);
+    }
+
+    @Transactional(readOnly = true)
+    public List<RotinaVersaoResponse> listarVersoes(UUID rotinaId, Usuario solicitante) {
+        RotinaSemanal rotina = rotinaRepository.findDetailedById(rotinaId)
+            .orElseThrow(() -> new EntityNotFoundException("Rotina não encontrada."));
+
+        validarAcessoLeitura(rotina, solicitante);
+
+        return rotinaVersaoRepository.findByRotinaIdOrderByNumeroVersaoDesc(rotinaId).stream()
+            .map(v -> new RotinaVersaoResponse(
+                v.getId(),
+                v.getNumeroVersao(),
+                v.getStatusNoMomento(),
+                v.getStatusNoMomento().getLabel(),
+                v.getMotivoEdicao(),
+                v.getAlteradoPorNome(),
+                v.getAprovadoPorNome(),
+                v.getCriadoEm(),
+                desserializarAlteracoes(v.getAlteracoesJson()),
+                desserializarItens(v.getItensJson())
+            ))
+            .toList();
+    }
+
+    // =========================================================================
+    // MÉTODOS AUXILIARES
+    // =========================================================================
+
+    private boolean isEntregue(StatusRotina status) {
+        return status == StatusRotina.ENTREGUE_NO_PRAZO || status == StatusRotina.ENTREGUE_FORA_DO_PRAZO;
+    }
+
+    private void validarAcessoLeitura(RotinaSemanal rotina, Usuario solicitante) {
+        if (solicitante.getPerfil() == Perfil.SUPERVISOR
+            && !rotina.getUsuario().getId().equals(solicitante.getId())) {
+            throw new AccessDeniedException("Você só pode visualizar suas próprias rotinas.");
+        }
+    }
+
+    private void validarEAnexarPdf(RotinaSemanal rotina, MultipartFile arquivo) {
+        if (arquivo.getSize() > MAX_PDF_BYTES) {
+            throw new BusinessException("O arquivo PDF excede o limite máximo de 5 MB.");
+        }
+        String original = arquivo.getOriginalFilename() != null ? arquivo.getOriginalFilename().trim() : "";
+        if (!original.toLowerCase(Locale.ROOT).endsWith(".pdf")) {
+            throw new BusinessException("Somente arquivos no formato PDF (.pdf) são aceitos.");
+        }
+        try {
+            byte[] bytes = arquivo.getBytes();
+            if (bytes.length < 5
+                || bytes[0] != '%' || bytes[1] != 'P' || bytes[2] != 'D' || bytes[3] != 'F' || bytes[4] != '-') {
+                throw new BusinessException("O arquivo enviado não é um documento PDF válido.");
+            }
+            String nomeSeguro = original.replaceAll("[^a-zA-Z0-9._\\- ]", "_");
+            rotina.setJustificativaPdfNome(nomeSeguro);
+            rotina.setJustificativaPdfTamanho((long) bytes.length);
+            rotina.setJustificativaPdfDados(bytes);
+        } catch (IOException e) {
+            throw new BusinessException("Falha ao ler o arquivo PDF enviado.");
+        }
+    }
+
+    private List<AlteracaoCampoDto> calcularAlteracoes(
+        List<ItemRotaResponse> antigos,
+        List<ItemRotaResponse> novos
+    ) {
+        Map<String, ItemRotaResponse> mapaAntigo = antigos.stream()
+            .collect(Collectors.toMap(
+                i -> i.diaSemana().name() + "_" + i.turno().name(),
+                i -> i,
+                (a, b) -> a
+            ));
+
+        List<AlteracaoCampoDto> diffs = new ArrayList<>();
+        for (ItemRotaResponse novo : novos) {
+            String chave = novo.diaSemana().name() + "_" + novo.turno().name();
+            ItemRotaResponse antigo = mapaAntigo.get(chave);
+            if (antigo == null) {
+                diffs.add(new AlteracaoCampoDto(
+                    novo.diaSemana().name(), novo.turno().name(), "Turno", "—", novo.localDescricao()
+                ));
+                continue;
+            }
+            comparar(diffs, novo, "Ação", antigo.acao().name(), novo.acao().name());
+            comparar(diffs, novo, "Local", antigo.localDescricao(), novo.localDescricao());
+            comparar(diffs, novo, "Deslocamento", antigo.deslocamento().name(), novo.deslocamento().name());
+            comparar(diffs, novo, "Descrição", antigo.descricao(), novo.descricao());
+        }
+        return diffs;
+    }
+
+    private void comparar(
+        List<AlteracaoCampoDto> diffs,
+        ItemRotaResponse ref,
+        String campo,
+        String antes,
+        String depois
+    ) {
+        String a = antes != null ? antes.trim() : "";
+        String d = depois != null ? depois.trim() : "";
+        if (!a.equals(d)) {
+            diffs.add(new AlteracaoCampoDto(ref.diaSemana().name(), ref.turno().name(), campo, a, d));
+        }
+    }
+
+    private String serializarJson(Object obj) {
+        try {
+            return objectMapper.writeValueAsString(obj);
+        } catch (Exception e) {
+            throw new RuntimeException("Erro ao serializar histórico da rotina.", e);
+        }
+    }
+
+    private List<AlteracaoCampoDto> desserializarAlteracoes(String json) {
+        try {
+            return objectMapper.readValue(json, new TypeReference<>() {});
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
+
+    private List<ItemRotaResponse> desserializarItens(String json) {
+        try {
+            return objectMapper.readValue(json, new TypeReference<>() {});
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
+
     private RotinaSemanal criarNovoRascunho(Usuario usuario, LocalDate segundaFeira) {
         RotinaSemanal nova = RotinaSemanal.builder()
             .usuario(usuario)
             .dataInicioSemana(segundaFeira)
             .prazoLimite(configuracaoPrazoService.calcularPrazoLimite(segundaFeira))
             .status(StatusRotina.RASCUNHO)
+            .editada(false)
+            .versaoAtual(1)
+            .statusEdicao(StatusEdicao.NENHUMA)
             .build();
 
         return rotinaRepository.save(nova);

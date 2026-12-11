@@ -7,13 +7,21 @@ export type StatusRotina =
   | 'LIBERADO_ATRASO'
   | 'ENTREGUE_FORA_DO_PRAZO'
   | 'PENDENTE';
+export type StatusEdicao = 'NENHUMA' | 'AGUARDANDO_APROVACAO' | 'LIBERADA' | 'RECUSADA';
 export type StatusSolicitacao = 'PENDENTE' | 'APROVADA' | 'RECUSADA';
 
 export type DiaSemana = 'SEGUNDA' | 'TERCA' | 'QUARTA' | 'QUINTA' | 'SEXTA';
 export type Turno = 'MATUTINO' | 'VESPERTINO';
 export type TipoAcao = 'ACOMPANHAMENTO' | 'FORMACAO' | 'PLANEJAMENTO' | 'REUNIAO';
 export type Deslocamento = 'APLICA' | 'NAO_SE_APLICA';
-export type TipoNotificacao = 'ROTINA_ENVIADA' | 'SOLICITACAO_REABERTURA' | 'REABERTURA_LIBERADA';
+export type TipoNotificacao =
+  | 'ROTINA_ENVIADA'
+  | 'SOLICITACAO_REABERTURA'
+  | 'REABERTURA_LIBERADA'
+  | 'SOLICITACAO_EDICAO'
+  | 'EDICAO_APROVADA'
+  | 'EDICAO_RECUSADA'
+  | 'ROTINA_EDITADA';
 
 export interface LoginResponse {
   token: string;
@@ -82,6 +90,27 @@ export interface ItemRotaDto {
   descricao: string;
 }
 
+export interface AlteracaoCampoDto {
+  diaSemana: string;
+  turno: string;
+  campo: string;
+  valorAnterior: string;
+  valorNovo: string;
+}
+
+export interface RotinaVersaoResponse {
+  id: string;
+  numeroVersao: number;
+  statusNoMomento: StatusRotina;
+  statusNoMomentoLabel: string;
+  motivoEdicao?: string;
+  alteradoPorNome?: string;
+  aprovadoPorNome?: string;
+  criadoEm: string;
+  alteracoes: AlteracaoCampoDto[];
+  itens: ItemRotaDto[];
+}
+
 export interface RotinaResponse {
   id: string;
   usuarioId: string;
@@ -92,8 +121,16 @@ export interface RotinaResponse {
   status: StatusRotina;
   statusLabel: string;
   justificativaAtraso?: string;
+  justificativaPdfNome?: string | null;
+  justificativaPdfTamanho?: number | null;
   dataEnvio?: string;
   dataLiberacao?: string;
+  editada: boolean;
+  versaoAtual: number;
+  ultimaEdicaoEm?: string | null;
+  statusEdicao: StatusEdicao;
+  motivoSolicitacaoEdicao?: string | null;
+  motivoRecusaEdicao?: string | null;
   itens: ItemRotaDto[];
 }
 
@@ -106,6 +143,13 @@ export interface ResumoEntregaSemanal {
   rotinaId: string | null;
   dataEnvio: string | null;
   justificativaAtraso: string | null;
+  justificativaPdfNome?: string | null;
+  justificativaPdfTamanho?: number | null;
+  editada?: boolean;
+  versaoAtual?: number;
+  ultimaEdicaoEm?: string | null;
+  statusEdicao?: StatusEdicao;
+  motivoSolicitacaoEdicao?: string | null;
 }
 
 export interface DashboardSemanalResponse {
@@ -113,6 +157,7 @@ export interface DashboardSemanalResponse {
   entreguesNoPrazo: number;
   entreguesForaDoPrazo: number;
   aguardandoLiberacao: number;
+  aguardandoEdicao: number;
   pendentes: number;
   entregas: ResumoEntregaSemanal[];
 }

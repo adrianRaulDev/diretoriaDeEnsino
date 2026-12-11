@@ -5,8 +5,11 @@ import { DashboardService } from '../../core/services/dashboard.service';
 import { RotinaService } from '../../core/services/rotina.service';
 import { AppPreferencesService } from '../../core/services/app-preferences.service';
 import { ToastService } from '../../core/services/toast.service';
+import { RotinaHistoricoModalComponent } from '../../shared/rotina-historico-modal.component';
+import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal.component';
 import {
   DashboardSemanalResponse,
+  ResumoEntregaSemanal,
   RotinaResponse,
   StatusRotina
 } from '../../core/models/api.models';
@@ -15,7 +18,13 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule, FormsModule, DatePipe],
+  imports: [
+    CommonModule,
+    FormsModule,
+    DatePipe,
+    RotinaHistoricoModalComponent,
+    PdfPreviewModalComponent
+  ],
   template: `
     <div class="no-print">
       <div class="page-header">
@@ -185,7 +194,7 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
         <div class="section-header">
           <div>
             <h3>Coordenadores e Supervisores</h3>
-            <p class="muted table-sub">Clique em Relatório para pré-visualizar em A4 paisagem ou baixar em PDF/Excel</p>
+            <p class="muted table-sub">Rotinas editadas preservam o status original e exibem a tag Editada com histórico completo</p>
           </div>
           <div class="filters">
             <input
@@ -229,16 +238,33 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
                     }
                   </td>
                   <td>
-                    <span class="status-badge" [attr.data-status]="item.status">
-                      {{ labelStatus(item.status) }}
-                    </span>
+                    <div class="status-cell-wrap">
+                      <span class="status-badge" [attr.data-status]="item.status">
+                        {{ labelStatus(item.status) }}
+                      </span>
+                      @if (item.editada) {
+                        <span class="edited-badge">Editada · v{{ item.versaoAtual || 2 }}</span>
+                      }
+                      @if (item.statusEdicao === 'AGUARDANDO_APROVACAO') {
+                        <span class="status-badge" data-status="AGUARDANDO_LIBERACAO">Edição solicitada</span>
+                      }
+                    </div>
                   </td>
                   <td class="tabular">{{ item.dataEnvio ? (item.dataEnvio | date:'dd/MM/yyyy HH:mm') : '—' }}</td>
                   <td>
                     <div class="actions-col" style="justify-content:flex-end;">
+                      @if (item.rotinaId && item.statusEdicao === 'AGUARDANDO_APROVACAO') {
+                        <button type="button" class="btn-xs btn-success" (click)="aprovarEdicao(item)">Aprovar Edição</button>
+                        <button type="button" class="btn-xs btn-warning" (click)="recusarEdicao(item)">Recusar</button>
+                      }
                       @if (item.rotinaId && (item.status === 'AGUARDANDO_LIBERACAO' || item.status === 'RASCUNHO')) {
                         <button type="button" class="btn-xs btn-warning" (click)="liberarAtraso(item.rotinaId)">
                           Liberar
+                        </button>
+                      }
+                      @if (item.rotinaId && item.editada) {
+                        <button type="button" class="btn-xs btn-ghost" (click)="abrirHistorico(item)">
+                          Histórico
                         </button>
                       }
                       @if (item.rotinaId && (item.status === 'ENTREGUE_NO_PRAZO' || item.status === 'ENTREGUE_FORA_DO_PRAZO')) {
@@ -262,7 +288,7 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
       </section>
     </div>
 
-    <!-- Modal Relatório Individual (com impressão A4 Paisagem + PDF/Excel do servidor) -->
+    <!-- Modal Relatório Individual -->
     @if (rotinaDetalhe(); as det) {
       <div class="modal-backdrop" (click)="rotinaDetalhe.set(null)">
         <div class="modal modal-lg print-report-dialog" (click)="$event.stopPropagation()">
@@ -280,14 +306,28 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
               <div><span class="muted">Função:</span> <strong>{{ labelFuncao(det.funcao) }}</strong></div>
               <div><span class="muted">Semana:</span> <strong>{{ formatarDataBr(det.dataInicioSemana) }} a {{ formatarDataBr(somarDias(det.dataInicioSemana, 4)) }}</strong></div>
               <div><span class="muted">Enviado em:</span> <strong>{{ det.dataEnvio ? (det.dataEnvio | date:'dd/MM/yyyy HH:mm') : '—' }}</strong></div>
-              <div style="grid-column: 1 / -1;">
+              <div style="grid-column: 1 / -1;display:flex;flex-wrap:wrap;gap:0.45rem;align-items:center;">
                 <span class="status-badge" [attr.data-status]="det.status">{{ labelStatus(det.status) }}</span>
+                @if (det.editada) {
+                  <span class="edited-badge">Editada · v{{ det.versaoAtual }}</span>
+                }
               </div>
             </div>
 
             @if (det.justificativaAtraso) {
               <div class="alert alert-warning">
                 <strong>Justificativa de atraso:</strong> {{ det.justificativaAtraso }}
+                @if (det.justificativaPdfNome) {
+                  <div class="no-print" style="margin-top:0.5rem;">
+                    <button
+                      type="button"
+                      class="btn-xs btn-ghost"
+                      (click)="pdfRotinaId.set(det.id); pdfNome.set(det.justificativaPdfNome!)"
+                    >
+                      📄 Visualizar PDF anexado ({{ det.justificativaPdfNome }})
+                    </button>
+                  </div>
+                }
               </div>
             }
 
@@ -320,6 +360,11 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
           </div>
 
           <div class="modal-actions no-print" style="margin-top:1.25rem;justify-content:flex-end;">
+            @if (det.editada) {
+              <button type="button" class="btn-ghost" (click)="historicoRotinaId.set(det.id); historicoTitulo.set(det.responsavelNome + ' — Histórico de Versões')">
+                Ver Versões Anteriores
+              </button>
+            }
             <button type="button" class="btn-success" (click)="dashboardService.baixarIndividual(det.id, 'excel', det.responsavelNome)">
               Baixar Excel
             </button>
@@ -365,7 +410,14 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
                       <td><strong>{{ item.responsavel }}</strong></td>
                       <td>{{ labelFuncao(item.funcao) }}</td>
                       <td>{{ item.divisao || '—' }}</td>
-                      <td><span class="status-badge" [attr.data-status]="item.status">{{ labelStatus(item.status) }}</span></td>
+                      <td>
+                        <div class="status-cell-wrap">
+                          <span class="status-badge" [attr.data-status]="item.status">{{ labelStatus(item.status) }}</span>
+                          @if (item.editada) {
+                            <span class="edited-badge">Editada</span>
+                          }
+                        </div>
+                      </td>
                       <td class="tabular">{{ item.dataEnvio ? (item.dataEnvio | date:'dd/MM/yyyy HH:mm') : '—' }}</td>
                     </tr>
                   }
@@ -433,6 +485,18 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
         </div>
       </div>
     }
+
+    <app-rotina-historico-modal
+      [rotinaId]="historicoRotinaId()"
+      [titulo]="historicoTitulo()"
+      (fechar)="historicoRotinaId.set(null)"
+    />
+
+    <app-pdf-preview-modal
+      [rotinaId]="pdfRotinaId()"
+      [nomeArquivo]="pdfNome()"
+      (fechar)="pdfRotinaId.set(null)"
+    />
   `
 })
 export class DashboardComponent implements OnInit {
@@ -460,6 +524,11 @@ export class DashboardComponent implements OnInit {
   resumo = signal<DashboardSemanalResponse | null>(null);
   rotinaDetalhe = signal<RotinaResponse | null>(null);
   modalGeralAberto = signal(false);
+
+  historicoRotinaId = signal<string | null>(null);
+  historicoTitulo = signal<string | null>(null);
+  pdfRotinaId = signal<string | null>(null);
+  pdfNome = signal<string | null>(null);
 
   filtroDivisao = signal<string>('TODAS');
   filtroStatus = signal<string>('TODOS');
@@ -581,12 +650,41 @@ export class DashboardComponent implements OnInit {
   carregarResumo(): void {
     this.dashboardService.obterResumoSemanal(this.semanaSelecionada()).subscribe((res) => {
       this.resumo.set(res);
-      this.prefs.aguardandoLiberacaoCount.set(res.aguardandoLiberacao);
+      this.prefs.aguardandoLiberacaoCount.set((res.aguardandoLiberacao ?? 0) + (res.aguardandoEdicao ?? 0));
     });
   }
 
   abrirRelatorioIndividual(rotinaId: string): void {
     this.rotinaService.buscarPorId(rotinaId).subscribe((res) => this.rotinaDetalhe.set(res));
+  }
+
+  abrirHistorico(item: ResumoEntregaSemanal): void {
+    if (!item.rotinaId) return;
+    this.historicoTitulo.set(`${item.responsavel} — Semana ${formatarDataBr(this.semanaSelecionada())}`);
+    this.historicoRotinaId.set(item.rotinaId);
+  }
+
+  aprovarEdicao(item: ResumoEntregaSemanal): void {
+    if (!item.rotinaId) return;
+    this.rotinaService.aprovarEdicao(item.rotinaId).subscribe({
+      next: () => {
+        this.toast.success(`Edição aprovada para ${item.responsavel}.`);
+        this.carregarResumo();
+      },
+      error: (err) => this.toast.error(err.error?.message || 'Erro ao aprovar edição.')
+    });
+  }
+
+  recusarEdicao(item: ResumoEntregaSemanal): void {
+    if (!item.rotinaId) return;
+    const motivo = prompt(`Motivo da recusa para ${item.responsavel} (opcional):`) ?? '';
+    this.rotinaService.recusarEdicao(item.rotinaId, motivo).subscribe({
+      next: () => {
+        this.toast.info(`Solicitação de edição de ${item.responsavel} recusada.`);
+        this.carregarResumo();
+      },
+      error: (err) => this.toast.error(err.error?.message || 'Erro ao recusar edição.')
+    });
   }
 
   imprimir(): void {

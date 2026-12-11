@@ -1,6 +1,7 @@
 package com.sistema.rotinas.mapper;
 
 import com.sistema.rotinas.domain.entity.*;
+import com.sistema.rotinas.domain.enums.StatusEdicao;
 import com.sistema.rotinas.dto.admin.EscolaResponse;
 import com.sistema.rotinas.dto.admin.UsuarioResponse;
 import com.sistema.rotinas.dto.notificacao.NotificacaoResponse;
@@ -73,8 +74,16 @@ public class DomainMapper {
             rotina.getStatus(),
             rotina.getStatus().getLabel(),
             rotina.getJustificativaAtraso(),
+            rotina.getJustificativaPdfNome(),
+            rotina.getJustificativaPdfTamanho(),
             rotina.getDataEnvio(),
             rotina.getDataLiberacao(),
+            Boolean.TRUE.equals(rotina.getEditada()),
+            rotina.getVersaoAtual() != null ? rotina.getVersaoAtual() : 1,
+            rotina.getUltimaEdicaoEm(),
+            rotina.getStatusEdicao() != null ? rotina.getStatusEdicao() : StatusEdicao.NENHUMA,
+            rotina.getMotivoSolicitacaoEdicao(),
+            rotina.getMotivoRecusaEdicao(),
             itensOrdenados
         );
     }

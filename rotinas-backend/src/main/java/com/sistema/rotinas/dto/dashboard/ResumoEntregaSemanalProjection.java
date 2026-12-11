@@ -12,4 +12,11 @@ public interface ResumoEntregaSemanalProjection {
     UUID getRotinaId();
     LocalDateTime getDataEnvio();
     String getJustificativaAtraso();
+    String getJustificativaPdfNome();
+    Long getJustificativaPdfTamanho();
+    Boolean getEditada();
+    Integer getVersaoAtual();
+    LocalDateTime getUltimaEdicaoEm();
+    String getStatusEdicao();
+    String getMotivoSolicitacaoEdicao();
 }

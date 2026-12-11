@@ -12,13 +12,13 @@ import java.util.UUID;
 
 public interface RotinaSemanalRepository extends JpaRepository<RotinaSemanal, UUID> {
 
-    @EntityGraph(attributePaths = {"itens", "usuario"})
+    @EntityGraph(attributePaths = {"itens", "usuario", "edicaoAnalisadaPor"})
     Optional<RotinaSemanal> findByIdAndUsuarioId(UUID id, UUID usuarioId);
 
     @EntityGraph(attributePaths = {"itens", "usuario"})
     Optional<RotinaSemanal> findByUsuarioIdAndDataInicioSemana(UUID usuarioId, LocalDate dataInicioSemana);
 
-    @EntityGraph(attributePaths = {"itens", "usuario"})
+    @EntityGraph(attributePaths = {"itens", "usuario", "edicaoAnalisadaPor"})
     Optional<RotinaSemanal> findDetailedById(UUID id);
 
     @EntityGraph(attributePaths = {"itens", "usuario"})

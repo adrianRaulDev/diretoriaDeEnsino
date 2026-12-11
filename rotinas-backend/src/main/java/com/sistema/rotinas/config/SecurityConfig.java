@@ -55,8 +55,11 @@ public class SecurityConfig {
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .requestMatchers("/api/dashboard/**", "/api/relatorios/**", "/api/configuracoes/**")
                     .hasAnyRole("ADMIN", "DIRETOR_ENSINO")
-                .requestMatchers(HttpMethod.POST, "/api/rotinas/*/liberar-atraso")
-                    .hasAnyRole("ADMIN", "DIRETOR_ENSINO")
+                .requestMatchers(HttpMethod.POST,
+                    "/api/rotinas/*/liberar-atraso",
+                    "/api/rotinas/*/aprovar-edicao",
+                    "/api/rotinas/*/recusar-edicao"
+                ).hasAnyRole("ADMIN", "DIRETOR_ENSINO")
                 .requestMatchers("/api/rotinas/**")
                     .hasAnyRole("ADMIN", "SUPERVISOR", "DIRETOR_ENSINO")
                 .requestMatchers("/api/notificacoes/**").authenticated()

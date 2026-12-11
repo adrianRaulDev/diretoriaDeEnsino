@@ -1,5 +1,6 @@
 package com.sistema.rotinas.service;
 
+import com.sistema.rotinas.domain.enums.StatusEdicao;
 import com.sistema.rotinas.domain.enums.StatusRotina;
 import com.sistema.rotinas.dto.dashboard.DashboardSemanalResponse;
 import com.sistema.rotinas.dto.dashboard.ResumoEntregaSemanalProjection;
@@ -37,6 +38,10 @@ public class DashboardService {
             .filter(e -> StatusRotina.AGUARDANDO_LIBERACAO.name().equals(e.getStatus()))
             .count();
 
+        long aguardandoEdicao = entregas.stream()
+            .filter(e -> StatusEdicao.AGUARDANDO_APROVACAO.name().equals(e.getStatusEdicao()))
+            .count();
+
         long pendentes = entregas.size() - noPrazo - foraDoPrazo;
 
         return new DashboardSemanalResponse(
@@ -44,6 +49,7 @@ public class DashboardService {
             noPrazo,
             foraDoPrazo,
             aguardandoLiberacao,
+            aguardandoEdicao,
             pendentes,
             entregas
         );

@@ -7,6 +7,7 @@ public record DashboardSemanalResponse(
     long entreguesNoPrazo,
     long entreguesForaDoPrazo,
     long aguardandoLiberacao,
+    long aguardandoEdicao,
     long pendentes,
     List<ResumoEntregaSemanalProjection> entregas
 ) {}

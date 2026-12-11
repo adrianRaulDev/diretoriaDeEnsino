@@ -1,5 +1,6 @@
 package com.sistema.rotinas.domain.entity;
 
+import com.sistema.rotinas.domain.enums.StatusEdicao;
 import com.sistema.rotinas.domain.enums.StatusRotina;
 import jakarta.persistence.*;
 import lombok.*;
@@ -46,6 +47,16 @@ public class RotinaSemanal {
     @Column(name = "justificativa_atraso", columnDefinition = "TEXT")
     private String justificativaAtraso;
 
+    @Column(name = "justificativa_pdf_nome", length = 255)
+    private String justificativaPdfNome;
+
+    @Column(name = "justificativa_pdf_tamanho")
+    private Long justificativaPdfTamanho;
+
+    @Basic(fetch = FetchType.LAZY)
+    @Column(name = "justificativa_pdf_dados", columnDefinition = "BYTEA")
+    private byte[] justificativaPdfDados;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "liberado_por")
     private Usuario liberadoPor;
@@ -55,6 +66,35 @@ public class RotinaSemanal {
 
     @Column(name = "data_envio")
     private LocalDateTime dataEnvio;
+
+    @Builder.Default
+    @Column(name = "editada", nullable = false)
+    private Boolean editada = false;
+
+    @Builder.Default
+    @Column(name = "versao_atual", nullable = false)
+    private Integer versaoAtual = 1;
+
+    @Column(name = "ultima_edicao_em")
+    private LocalDateTime ultimaEdicaoEm;
+
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status_edicao", nullable = false, length = 30)
+    private StatusEdicao statusEdicao = StatusEdicao.NENHUMA;
+
+    @Column(name = "motivo_solicitacao_edicao", columnDefinition = "TEXT")
+    private String motivoSolicitacaoEdicao;
+
+    @Column(name = "motivo_recusa_edicao", columnDefinition = "TEXT")
+    private String motivoRecusaEdicao;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "edicao_analisada_por")
+    private Usuario edicaoAnalisadaPor;
+
+    @Column(name = "edicao_analisada_em")
+    private LocalDateTime edicaoAnalisadaEm;
 
     @Builder.Default
     @OneToMany(mappedBy = "rotina", cascade = CascadeType.ALL, orphanRemoval = true)

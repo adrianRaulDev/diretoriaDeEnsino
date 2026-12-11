@@ -1,6 +1,7 @@
 package com.sistema.rotinas.dto.rotina;
 
 import com.sistema.rotinas.domain.enums.Funcao;
+import com.sistema.rotinas.domain.enums.StatusEdicao;
 import com.sistema.rotinas.domain.enums.StatusRotina;
 
 import java.time.LocalDate;
@@ -18,7 +19,15 @@ public record RotinaResponse(
     StatusRotina status,
     String statusLabel,
     String justificativaAtraso,
+    String justificativaPdfNome,
+    Long justificativaPdfTamanho,
     LocalDateTime dataEnvio,
     LocalDateTime dataLiberacao,
+    boolean editada,
+    int versaoAtual,
+    LocalDateTime ultimaEdicaoEm,
+    StatusEdicao statusEdicao,
+    String motivoSolicitacaoEdicao,
+    String motivoRecusaEdicao,
     List<ItemRotaResponse> itens
 ) {}

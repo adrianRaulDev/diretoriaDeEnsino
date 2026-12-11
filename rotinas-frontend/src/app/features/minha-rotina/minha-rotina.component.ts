@@ -14,6 +14,8 @@ import { RotinaService } from '../../core/services/rotina.service';
 import { AuthService } from '../../core/services/auth.service';
 import { OfflineSyncService } from '../../core/services/offline-sync.service';
 import { ToastService } from '../../core/services/toast.service';
+import { RotinaHistoricoModalComponent } from '../../shared/rotina-historico-modal.component';
+import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal.component';
 import {
   Deslocamento,
   DiaSemana,
@@ -34,7 +36,14 @@ interface DiaConfig {
 @Component({
   selector: 'app-minha-rotina',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, DatePipe],
+  imports: [
+    CommonModule,
+    FormsModule,
+    ReactiveFormsModule,
+    DatePipe,
+    RotinaHistoricoModalComponent,
+    PdfPreviewModalComponent
+  ],
   template: `
     <div class="page-header">
       <div>
@@ -44,7 +53,19 @@ interface DiaConfig {
       </div>
 
       <div class="toolbar">
-        @if (!bloqueado()) {
+        @if (rotina(); as r) {
+          @if (r.editada || r.versaoAtual > 1) {
+            <button type="button" class="btn-ghost" (click)="abrirHistorico(r)">
+              Histórico de Versões (v{{ r.versaoAtual }})
+            </button>
+          }
+          @if (podeSolicitarEdicao()) {
+            <button type="button" class="btn-primary" (click)="abrirModalSolicitarEdicao()">
+              Solicitar Edição da Rotina
+            </button>
+          }
+        }
+        @if (!bloqueado() && !modoEdicaoPosEnvio()) {
           <button type="button" class="btn-ghost" (click)="copiarSemanaAnterior()">
             Copiar Semana Anterior
           </button>
@@ -53,7 +74,6 @@ interface DiaConfig {
     </div>
 
     @if (rotina(); as r) {
-      <!-- Card Resumo (inspirado no protótipo do Lovable) -->
       <section class="card routine-summary-grid">
         <div class="field" style="margin:0;">
           <label>Período / Semana</label>
@@ -77,12 +97,24 @@ interface DiaConfig {
 
         <div class="field" style="margin:0;">
           <label>Status da Semana</label>
-          <div style="padding-top:0.4rem;">
+          <div style="padding-top:0.35rem;display:flex;flex-wrap:wrap;gap:0.35rem;align-items:center;">
             <span class="status-badge" [attr.data-status]="r.status">{{ r.statusLabel }}</span>
+            @if (r.editada) {
+              <span class="edited-badge">Editada · v{{ r.versaoAtual }}</span>
+            }
           </div>
           <small class="muted">{{ turnosCompletos() }}/10 turnos preenchidos</small>
         </div>
       </section>
+
+      @if (r.justificativaPdfNome) {
+        <div class="pdf-chip-bar">
+          <span>Anexo PDF da justificativa: <strong>{{ r.justificativaPdfNome }}</strong> ({{ formatarTamanho(r.justificativaPdfTamanho) }})</span>
+          <button type="button" class="btn-xs btn-ghost" (click)="pdfVisualizarId.set(r.id); pdfVisualizarNome.set(r.justificativaPdfNome!)">
+            Visualizar PDF
+          </button>
+        </div>
+      }
 
       @if (r.status === 'LIBERADO_ATRASO') {
         <div class="alert alert-info">
@@ -92,6 +124,25 @@ interface DiaConfig {
       @if (r.status === 'AGUARDANDO_LIBERACAO') {
         <div class="alert alert-warning">
           Solicitação de reabertura enviada. Aguarde a liberação da Diretoria de Ensino.
+        </div>
+      }
+      @if (r.statusEdicao === 'AGUARDANDO_APROVACAO') {
+        <div class="alert alert-warning">
+          <strong>Solicitação de edição em análise:</strong> aguardando aprovação da Diretoria de Ensino.
+          @if (r.motivoSolicitacaoEdicao) { <br /><small>Motivo: “{{ r.motivoSolicitacaoEdicao }}”</small> }
+        </div>
+      }
+      @if (r.statusEdicao === 'LIBERADA') {
+        <div class="alert alert-info">
+          <strong>Edição aprovada pela Diretoria de Ensino!</strong> Faça os ajustes desejados nos turnos abaixo e clique em
+          <strong>Confirmar Edição da Rotina</strong>. A versão atual (v{{ r.versaoAtual }}) será arquivada e o status original
+          (<strong>{{ r.statusLabel }}</strong>) será mantido.
+        </div>
+      }
+      @if (r.statusEdicao === 'RECUSADA') {
+        <div class="alert alert-danger">
+          <strong>Sua última solicitação de edição não foi aprovada.</strong>
+          @if (r.motivoRecusaEdicao) { Observação: “{{ r.motivoRecusaEdicao }}” }
         </div>
       }
 
@@ -212,7 +263,16 @@ interface DiaConfig {
             }
           </div>
 
-          @if (!bloqueado()) {
+          @if (modoEdicaoPosEnvio()) {
+            <div class="footer-actions">
+              <button type="button" class="btn-ghost" [disabled]="salvando()" (click)="carregarSemana()">
+                Descartar Alterações
+              </button>
+              <button type="button" class="btn-success" [disabled]="salvando()" (click)="confirmarEdicaoPosEnvio()">
+                {{ salvando() ? 'Salvando Edição...' : 'Confirmar Edição da Rotina' }}
+              </button>
+            </div>
+          } @else if (!bloqueado()) {
             <div class="footer-actions">
               <button type="button" class="btn-ghost" [disabled]="salvando()" (click)="salvarRascunho()">
                 Salvar Rascunho
@@ -226,6 +286,7 @@ interface DiaConfig {
       </form>
     }
 
+    <!-- Modal: Prazo encerrado com Anexo PDF opcional -->
     @if (modalReaberturaAberto()) {
       <div class="modal-backdrop">
         <div class="modal">
@@ -236,8 +297,7 @@ interface DiaConfig {
             </div>
           </div>
           <p class="muted">
-            O prazo para envio desta rotina terminou. Informe uma justificativa para que a
-            Diretoria de Ensino libere o envio em atraso.
+            O prazo para envio desta rotina terminou. Informe uma justificativa e, se desejar, anexe um comprovante em PDF (máx. 5 MB).
           </p>
 
           <div class="field">
@@ -247,6 +307,17 @@ interface DiaConfig {
               [formControl]="justificativaCtrl"
               placeholder="Explique o motivo do atraso..."
             ></textarea>
+          </div>
+
+          <div class="field">
+            <label>Anexo PDF (opcional · máx. 5 MB)</label>
+            <input type="file" accept=".pdf,application/pdf" (change)="aoSelecionarPdf($event)" />
+            @if (arquivoPdf(); as pdf) {
+              <div class="pdf-chip">
+                <span>📄 {{ pdf.name }} ({{ formatarTamanho(pdf.size) }})</span>
+                <button type="button" class="btn-xs btn-ghost" (click)="arquivoPdf.set(null)">Remover</button>
+              </div>
+            }
           </div>
 
           <div class="modal-actions" style="justify-content:flex-end;">
@@ -259,12 +330,64 @@ interface DiaConfig {
               [disabled]="justificativaCtrl.invalid || salvando()"
               (click)="confirmarSolicitacaoReabertura()"
             >
-              Solicitar Reabertura
+              {{ salvando() ? 'Enviando...' : 'Solicitar Reabertura' }}
             </button>
           </div>
         </div>
       </div>
     }
+
+    <!-- Modal: Solicitar Edição Pós-Envio -->
+    @if (modalEdicaoAberto()) {
+      <div class="modal-backdrop" (click)="modalEdicaoAberto.set(false)">
+        <div class="modal" (click)="$event.stopPropagation()">
+          <div class="modal-header">
+            <div>
+              <span class="eyebrow">EDIÇÃO DE ROTINA ENVIADA</span>
+              <h3>Solicitar Permissão de Edição</h3>
+            </div>
+            <button type="button" class="btn-ghost btn-sm" (click)="modalEdicaoAberto.set(false)">Fechar</button>
+          </div>
+          <p class="muted">
+            A solicitação será enviada à Diretoria de Ensino para aprovação. Caso aprovada, o status original da entrega
+            (<strong>{{ rotina()?.statusLabel }}</strong>) será mantido e as alterações ficarão registradas com a tag <strong>Editada</strong>.
+          </p>
+
+          <div class="field">
+            <label>Motivo da edição * (mín. 10 caracteres)</label>
+            <textarea
+              rows="4"
+              [formControl]="motivoEdicaoCtrl"
+              placeholder="Descreva o que precisa ser alterado e por quê..."
+            ></textarea>
+          </div>
+
+          <div class="modal-actions" style="justify-content:flex-end;">
+            <button type="button" class="btn-ghost" (click)="modalEdicaoAberto.set(false)">Cancelar</button>
+            <button
+              type="button"
+              class="btn-primary"
+              [disabled]="motivoEdicaoCtrl.invalid || salvando()"
+              (click)="confirmarSolicitacaoEdicao()"
+            >
+              {{ salvando() ? 'Enviando...' : 'Enviar Solicitação ao Diretor' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+
+    <app-rotina-historico-modal
+      [rotinaId]="historicoRotinaId()"
+      [titulo]="historicoTitulo()"
+      (fechar)="historicoRotinaId.set(null)"
+    />
+
+    <app-pdf-preview-modal
+      [rotinaId]="pdfVisualizarId()"
+      [nomeArquivo]="pdfVisualizarNome()"
+      (fechar)="pdfVisualizarId.set(null)"
+    />
   `
 })
 export class MinhaRotinaComponent implements OnInit {
@@ -300,10 +423,36 @@ export class MinhaRotinaComponent implements OnInit {
   salvando = signal(false);
   modalReaberturaAberto = signal(false);
   justificativaCtrl = new FormControl('', [Validators.required, Validators.minLength(10)]);
+  arquivoPdf = signal<File | null>(null);
+
+  modalEdicaoAberto = signal(false);
+  motivoEdicaoCtrl = new FormControl('', [Validators.required, Validators.minLength(10)]);
+
+  historicoRotinaId = signal<string | null>(null);
+  historicoTitulo = signal<string | null>(null);
+  pdfVisualizarId = signal<string | null>(null);
+  pdfVisualizarNome = signal<string | null>(null);
+
+  entregue = computed(() => {
+    const st = this.rotina()?.status;
+    return st === 'ENTREGUE_NO_PRAZO' || st === 'ENTREGUE_FORA_DO_PRAZO';
+  });
+
+  modoEdicaoPosEnvio = computed(() => {
+    return this.entregue() && this.rotina()?.statusEdicao === 'LIBERADA';
+  });
+
+  podeSolicitarEdicao = computed(() => {
+    const ed = this.rotina()?.statusEdicao;
+    return this.entregue() && (ed === 'NENHUMA' || ed === 'RECUSADA' || !ed);
+  });
 
   bloqueado = computed(() => {
-    const st = this.rotina()?.status;
-    return st !== 'RASCUNHO' && st !== 'LIBERADO_ATRASO';
+    const r = this.rotina();
+    if (!r) return true;
+    if (r.status === 'RASCUNHO' || r.status === 'LIBERADO_ATRASO') return false;
+    if (this.entregue() && r.statusEdicao === 'LIBERADA') return false;
+    return true;
   });
 
   form = this.fb.group({
@@ -320,6 +469,91 @@ export class MinhaRotinaComponent implements OnInit {
       error: () => {}
     });
     this.carregarSemana();
+  }
+
+  formatarTamanho(bytes?: number | null): string {
+    if (!bytes) return '0 KB';
+    return bytes < 1024 * 1024
+      ? `${(bytes / 1024).toFixed(1)} KB`
+      : `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
+  aoSelecionarPdf(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    if (!/\.pdf$/i.test(file.name) || (file.type && file.type !== 'application/pdf')) {
+      this.toast.error('Selecione apenas arquivos no formato PDF (.pdf).');
+      input.value = '';
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      this.toast.error('O PDF excede o limite de 5 MB.');
+      input.value = '';
+      return;
+    }
+    this.arquivoPdf.set(file);
+    input.value = '';
+  }
+
+  abrirHistorico(r: RotinaResponse): void {
+    this.historicoTitulo.set(`Semana de ${formatarDataBr(r.dataInicioSemana)} · Versão atual v${r.versaoAtual}`);
+    this.historicoRotinaId.set(r.id);
+  }
+
+  abrirModalSolicitarEdicao(): void {
+    this.motivoEdicaoCtrl.reset('');
+    this.modalEdicaoAberto.set(true);
+  }
+
+  confirmarSolicitacaoEdicao(): void {
+    const r = this.rotina();
+    if (!r || this.motivoEdicaoCtrl.invalid) return;
+
+    this.salvando.set(true);
+    this.rotinaService.solicitarEdicao(r.id, this.motivoEdicaoCtrl.value!).subscribe({
+      next: (atualizada) => {
+        this.salvando.set(false);
+        this.modalEdicaoAberto.set(false);
+        this.rotina.set(atualizada);
+        this.toast.success('Solicitação de edição enviada à Diretoria de Ensino.');
+      },
+      error: (err) => {
+        this.salvando.set(false);
+        this.toast.error(err.error?.message || 'Erro ao solicitar edição.');
+      }
+    });
+  }
+
+  confirmarEdicaoPosEnvio(): void {
+    const r = this.rotina();
+    if (!r) return;
+
+    if (this.form.invalid) {
+      this.form.markAllAsTouched();
+      const primeiroInvalido = this.itens.controls.findIndex((c) => c.invalid);
+      if (primeiroInvalido >= 0) {
+        this.diaAtivo.set(Math.floor(primeiroInvalido / 2));
+      }
+      this.toast.warning('Mantenha todos os 10 turnos preenchidos corretamente antes de confirmar.');
+      return;
+    }
+
+    this.salvando.set(true);
+    const payload = this.itens.getRawValue() as ItemRotaDto[];
+
+    this.rotinaService.concluirEdicao(r.id, payload).subscribe({
+      next: (editada) => {
+        this.salvando.set(false);
+        this.rotina.set(editada);
+        this.montarFormulario(editada);
+        this.toast.success(`Edição salva (v${editada.versaoAtual})! Status original mantido: ${editada.statusLabel}.`);
+      },
+      error: (err) => {
+        this.salvando.set(false);
+        this.toast.error(err.error?.message || 'Erro ao salvar edição da rotina.');
+      }
+    });
   }
 
   mudarSemana(data: string): void {
@@ -511,6 +745,7 @@ export class MinhaRotinaComponent implements OnInit {
           this.salvando.set(false);
           if (err.error?.code === 'PRAZO_EXPIRADO') {
             this.justificativaCtrl.reset('');
+            this.arquivoPdf.set(null);
             this.modalReaberturaAberto.set(true);
           } else {
             this.toast.error(err.error?.message || 'Erro ao enviar rotina.');
@@ -524,10 +759,11 @@ export class MinhaRotinaComponent implements OnInit {
     if (!r || this.justificativaCtrl.invalid) return;
 
     this.salvando.set(true);
-    this.rotinaService.solicitarReabertura(r.id, this.justificativaCtrl.value!).subscribe({
+    this.rotinaService.solicitarReabertura(r.id, this.justificativaCtrl.value!, this.arquivoPdf()).subscribe({
       next: () => {
         this.salvando.set(false);
         this.modalReaberturaAberto.set(false);
+        this.arquivoPdf.set(null);
         this.carregarSemana();
         this.toast.success('Solicitação de reabertura enviada à Diretoria de Ensino.');
       },

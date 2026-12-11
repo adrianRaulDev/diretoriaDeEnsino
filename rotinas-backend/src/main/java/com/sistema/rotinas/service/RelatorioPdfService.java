@@ -39,12 +39,15 @@ public class RelatorioPdfService {
 
             for (RotinaSemanal r : rotinas) {
                 String funcao = r.getUsuario().getFuncao() != null ? r.getUsuario().getFuncao().name() : "-";
+                String statusTexto = Boolean.TRUE.equals(r.getEditada())
+                    ? r.getStatus().getLabel() + " [Editada · v" + (r.getVersaoAtual() != null ? r.getVersaoAtual() : 2) + "]"
+                    : r.getStatus().getLabel();
                 doc.add(new Paragraph(
                     String.format("Responsável: %s (%s) | Semana: %s | Status: %s",
                         r.getUsuario().getNome(),
                         funcao,
                         r.getDataInicioSemana().format(DATE_BR),
-                        r.getStatus().getLabel()),
+                        statusTexto),
                     subtitleFont
                 ));
 

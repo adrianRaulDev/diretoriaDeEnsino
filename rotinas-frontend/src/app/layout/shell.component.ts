@@ -22,12 +22,10 @@ import { NotificacaoResponse } from '../core/models/api.models';
     <div class="institutional-ribbon no-print" aria-hidden="true"></div>
 
     <div class="app-layout" [class.sidebar-collapsed]="sidebarRecolhida()">
-      <!-- Backdrop mobile -->
       @if (menuMobileAberto()) {
         <div class="sidebar-backdrop no-print" (click)="menuMobileAberto.set(false)"></div>
       }
 
-      <!-- Sidebar Institucional Azul-Marinho -->
       <aside class="sidebar no-print" [class.mobile-open]="menuMobileAberto()">
         <div class="sidebar-header">
           <div class="brand-emblem-side" aria-hidden="true">
@@ -59,9 +57,9 @@ import { NotificacaoResponse } from '../core/models/api.models';
               <svg viewBox="0 0 24 24" class="ico"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>
               <span class="nav-label">Frequência de Visitas</span>
             </a>
-            <a routerLink="/solicitacoes" routerLinkActive="active" (click)="menuMobileAberto.set(false)" title="Solicitações de Atraso">
+            <a routerLink="/solicitacoes" routerLinkActive="active" (click)="menuMobileAberto.set(false)" title="Solicitações">
               <svg viewBox="0 0 24 24" class="ico"><path d="M12 2 1 21h22L12 2zm1 14h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>
-              <span class="nav-label">Solicitações de Atraso</span>
+              <span class="nav-label">Solicitações</span>
               @if (prefs.aguardandoLiberacaoCount() > 0) {
                 <span class="sidebar-badge">{{ prefs.aguardandoLiberacaoCount() }}</span>
               }
@@ -90,7 +88,6 @@ import { NotificacaoResponse } from '../core/models/api.models';
         </div>
       </aside>
 
-      <!-- Área Principal -->
       <div class="app-main-wrap">
         <header class="topbar glass no-print">
           <div class="topbar-bar">
@@ -180,7 +177,15 @@ import { NotificacaoResponse } from '../core/models/api.models';
                           <div class="notif-actions">
                             @if (n.tipo === 'SOLICITACAO_REABERTURA' && n.rotinaId && auth.hasAnyRole(['ADMIN', 'DIRETOR_ENSINO'])) {
                               <button type="button" class="btn-xs btn-warning" (click)="liberarPelaNotificacao(n)">
-                                Liberar Envio com Atraso
+                                Liberar Atraso
+                              </button>
+                            }
+                            @if (n.tipo === 'SOLICITACAO_EDICAO' && n.rotinaId && auth.hasAnyRole(['ADMIN', 'DIRETOR_ENSINO'])) {
+                              <button type="button" class="btn-xs btn-success" (click)="aprovarEdicaoPelaNotificacao(n)">
+                                Aprovar Edição
+                              </button>
+                              <button type="button" class="btn-xs btn-warning" (click)="recusarEdicaoPelaNotificacao(n)">
+                                Recusar
                               </button>
                             }
                             @if (!n.lida) {
@@ -237,19 +242,19 @@ export class ShellComponent implements OnInit {
 
   ngOnInit(): void {
     this.notifService.carregarContagem();
-    this.atualizarPendenciasAtraso();
+    this.atualizarPendencias();
     interval(60_000)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
         this.notifService.carregarContagem();
-        this.atualizarPendenciasAtraso();
+        this.atualizarPendencias();
       });
   }
 
-  private atualizarPendenciasAtraso(): void {
+  private atualizarPendencias(): void {
     if (!this.auth.hasAnyRole(['ADMIN', 'DIRETOR_ENSINO'])) return;
     this.dashboardService.obterResumoSemanal(this.prefs.semana()).subscribe({
-      next: (r) => this.prefs.aguardandoLiberacaoCount.set(r.aguardandoLiberacao),
+      next: (r) => this.prefs.aguardandoLiberacaoCount.set((r.aguardandoLiberacao ?? 0) + (r.aguardandoEdicao ?? 0)),
       error: () => {}
     });
   }
@@ -286,10 +291,35 @@ export class ShellComponent implements OnInit {
     this.rotinaService.liberarAtraso(n.rotinaId).subscribe({
       next: () => {
         if (!n.lida) this.notifService.marcarComoLida(n.id).subscribe();
-        this.atualizarPendenciasAtraso();
+        this.atualizarPendencias();
         this.toast.success('Envio com atraso liberado.');
       },
       error: (err) => this.toast.error(err.error?.message || 'Erro ao liberar envio.')
+    });
+  }
+
+  aprovarEdicaoPelaNotificacao(n: NotificacaoResponse): void {
+    if (!n.rotinaId) return;
+    this.rotinaService.aprovarEdicao(n.rotinaId).subscribe({
+      next: () => {
+        if (!n.lida) this.notifService.marcarComoLida(n.id).subscribe();
+        this.atualizarPendencias();
+        this.toast.success('Edição aprovada! O responsável já pode atualizar a rotina.');
+      },
+      error: (err) => this.toast.error(err.error?.message || 'Erro ao aprovar edição.')
+    });
+  }
+
+  recusarEdicaoPelaNotificacao(n: NotificacaoResponse): void {
+    if (!n.rotinaId) return;
+    const motivo = prompt('Motivo da recusa da edição (opcional):') ?? '';
+    this.rotinaService.recusarEdicao(n.rotinaId, motivo).subscribe({
+      next: () => {
+        if (!n.lida) this.notifService.marcarComoLida(n.id).subscribe();
+        this.atualizarPendencias();
+        this.toast.info('Solicitação de edição recusada.');
+      },
+      error: (err) => this.toast.error(err.error?.message || 'Erro ao recusar edição.')
     });
   }
 }

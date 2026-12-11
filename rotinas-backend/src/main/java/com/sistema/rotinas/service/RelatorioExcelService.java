@@ -57,7 +57,9 @@ public class RelatorioExcelService {
                 String funcao = rotina.getUsuario().getFuncao() != null
                     ? rotina.getUsuario().getFuncao().name()
                     : "-";
-                String statusLabel = rotina.getStatus().getLabel();
+                String statusLabel = Boolean.TRUE.equals(rotina.getEditada())
+                    ? rotina.getStatus().getLabel() + " (Editada · v" + (rotina.getVersaoAtual() != null ? rotina.getVersaoAtual() : 2) + ")"
+                    : rotina.getStatus().getLabel();
                 String dataEnvio = rotina.getDataEnvio() != null
                     ? rotina.getDataEnvio().format(DATE_TIME_BR)
                     : "-";
