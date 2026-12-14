@@ -37,13 +37,18 @@ import { NotificacaoResponse } from '../core/models/api.models';
           </div>
         </div>
 
-        <div class="sidebar-section-label">{{ perfilLabel() }}</div>
+        <div class="sidebar-section-label">
+          {{ perfilLabel() }}
+          @if (auth.user()?.coordenacaoNome) {
+            <span class="sidebar-coord-sub">{{ auth.user()?.coordenacaoNome }}</span>
+          }
+        </div>
 
         <nav class="sidebar-nav" aria-label="Menu principal">
-          @if (auth.hasAnyRole(['ADMIN', 'DIRETOR_ENSINO'])) {
-            <a routerLink="/dashboard" routerLinkActive="active" (click)="menuMobileAberto.set(false)" title="Dashboard">
+          @if (auth.hasAnyRole(['ADMIN', 'DIRETOR_ENSINO', 'COORDENADOR'])) {
+            <a routerLink="/dashboard" routerLinkActive="active" (click)="menuMobileAberto.set(false)" [title]="auth.isCoordenador() ? 'Painel da Coordenação' : 'Dashboard'">
               <svg viewBox="0 0 24 24" class="ico"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>
-              <span class="nav-label">Dashboard</span>
+              <span class="nav-label">{{ auth.isCoordenador() ? 'Painel da Coordenação' : 'Dashboard' }}</span>
             </a>
           }
           @if (auth.hasAnyRole(['ADMIN', 'SUPERVISOR'])) {
@@ -56,7 +61,7 @@ import { NotificacaoResponse } from '../core/models/api.models';
               <span class="nav-label">Meu Histórico</span>
             </a>
           }
-          @if (auth.hasAnyRole(['ADMIN', 'DIRETOR_ENSINO'])) {
+          @if (auth.hasAnyRole(['ADMIN', 'DIRETOR_ENSINO', 'COORDENADOR'])) {
             <a routerLink="/frequencia" routerLinkActive="active" (click)="menuMobileAberto.set(false)" title="Frequência de Visitas">
               <svg viewBox="0 0 24 24" class="ico"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>
               <span class="nav-label">Frequência de Visitas</span>
@@ -181,12 +186,12 @@ import { NotificacaoResponse } from '../core/models/api.models';
                         <div class="notif-meta">
                           <small>{{ n.criadoEm | date:'dd/MM HH:mm' }}</small>
                           <div class="notif-actions">
-                            @if (n.tipo === 'SOLICITACAO_REABERTURA' && n.rotinaId && auth.hasAnyRole(['ADMIN', 'DIRETOR_ENSINO'])) {
+                            @if (n.tipo === 'SOLICITACAO_REABERTURA' && n.rotinaId && auth.isGestorDiretoria()) {
                               <button type="button" class="btn-xs btn-warning" (click)="liberarPelaNotificacao(n)">
                                 Liberar Atraso
                               </button>
                             }
-                            @if (n.tipo === 'SOLICITACAO_EDICAO' && n.rotinaId && auth.hasAnyRole(['ADMIN', 'DIRETOR_ENSINO'])) {
+                            @if (n.tipo === 'SOLICITACAO_EDICAO' && n.rotinaId && auth.isGestorDiretoria()) {
                               <button type="button" class="btn-xs btn-success" (click)="aprovarEdicaoPelaNotificacao(n)">
                                 Aprovar Edição
                               </button>
@@ -258,7 +263,7 @@ export class ShellComponent implements OnInit {
   }
 
   private atualizarPendencias(): void {
-    if (!this.auth.hasAnyRole(['ADMIN', 'DIRETOR_ENSINO'])) return;
+    if (!this.auth.hasAnyRole(['ADMIN', 'DIRETOR_ENSINO', 'COORDENADOR'])) return;
     this.dashboardService.obterResumoSemanal(this.prefs.semana()).subscribe({
       next: (r) => this.prefs.aguardandoLiberacaoCount.set((r.aguardandoLiberacao ?? 0) + (r.aguardandoEdicao ?? 0)),
       error: () => {}

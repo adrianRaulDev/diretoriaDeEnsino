@@ -73,6 +73,16 @@ public class NotificacaoService {
                     dest.getNome(), supervisorNome, semanaBr, rotina.getStatus().getLabel(), rotina.getMotivoSolicitacaoEdicao(), appUrl
                 );
                 emailService.enviarHtmlAssincrono(dest.getEmail(), "[Rotinas] Solicitação de edição - " + supervisorNome, html);
+            } else if (tipo == TipoNotificacao.BLOCO_COORDENACAO_ENVIADO) {
+                String coordNome = rotina.getUsuario().getCoordenacaoNomeSeguro();
+                String html = templateService.templateRotinaEnviada(
+                    dest.getNome(),
+                    "Coordenação " + (coordNome != null ? coordNome : supervisorNome),
+                    semanaBr,
+                    "Bloco Enviado à Diretoria",
+                    appUrl
+                );
+                emailService.enviarHtmlAssincrono(dest.getEmail(), "[Rotinas] Bloco semanal enviado - " + (coordNome != null ? coordNome : supervisorNome), html);
             } else if (tipo == TipoNotificacao.ROTINA_EDITADA) {
                 int versao = rotina.getVersaoAtual() != null ? rotina.getVersaoAtual() : 2;
                 String html = templateService.templateRotinaEditada(

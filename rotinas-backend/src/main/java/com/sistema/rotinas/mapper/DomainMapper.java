@@ -2,6 +2,7 @@ package com.sistema.rotinas.mapper;
 
 import com.sistema.rotinas.domain.entity.*;
 import com.sistema.rotinas.domain.enums.StatusEdicao;
+import com.sistema.rotinas.domain.enums.StatusRotina;
 import com.sistema.rotinas.dto.admin.EscolaResponse;
 import com.sistema.rotinas.dto.admin.UsuarioResponse;
 import com.sistema.rotinas.dto.notificacao.NotificacaoResponse;
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Component;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Component
@@ -31,13 +33,18 @@ public class DomainMapper {
             .map(this::toEscolaResponse)
             .collect(Collectors.toSet());
 
+        UUID coordId = usuario.getCoordenacao() != null ? usuario.getCoordenacao().getId() : null;
+        String coordNome = usuario.getCoordenacaoNomeSeguro();
+
         return new UsuarioResponse(
             usuario.getId(),
             usuario.getNome(),
             usuario.getEmail(),
             usuario.getPerfil(),
             usuario.getFuncao(),
-            usuario.getDivisao(),
+            coordId,
+            coordNome,
+            coordNome,
             usuario.getAtivo(),
             escolas
         );
@@ -58,25 +65,44 @@ public class DomainMapper {
     }
 
     public RotinaResponse toRotinaResponse(RotinaSemanal rotina) {
+        return toRotinaResponse(rotina, false);
+    }
+
+    public RotinaResponse toRotinaResponse(RotinaSemanal rotina, boolean blocoCoordenacaoEnviado) {
         List<ItemRotaResponse> itensOrdenados = rotina.getItens().stream()
             .sorted(Comparator.comparing(ItemRota::getDataAtividade)
                 .thenComparing(ItemRota::getTurno))
             .map(this::toItemRotaResponse)
             .toList();
 
+        Usuario u = rotina.getUsuario();
+        UUID coordId = u.getCoordenacao() != null ? u.getCoordenacao().getId() : null;
+        String coordNome = u.getCoordenacaoNomeSeguro();
+
+        boolean podeEditarLivremente = rotina.getStatus() == StatusRotina.RASCUNHO
+            || rotina.getStatus() == StatusRotina.LIBERADO_ATRASO
+            || (rotina.getStatus() == StatusRotina.ENVIADO_COORDENACAO && !blocoCoordenacaoEnviado);
+
         return new RotinaResponse(
             rotina.getId(),
-            rotina.getUsuario().getId(),
-            rotina.getUsuario().getNome(),
-            rotina.getUsuario().getFuncao(),
+            u.getId(),
+            u.getNome(),
+            u.getFuncao(),
+            coordId,
+            coordNome,
             rotina.getDataInicioSemana(),
             rotina.getPrazoLimite(),
+            rotina.getPrazoInternoLimite(),
+            Boolean.TRUE.equals(rotina.getAtrasoPrazoInterno()),
+            blocoCoordenacaoEnviado,
+            podeEditarLivremente,
             rotina.getStatus(),
             rotina.getStatus().getLabel(),
             rotina.getJustificativaAtraso(),
             rotina.getJustificativaPdfNome(),
             rotina.getJustificativaPdfTamanho(),
             rotina.getDataEnvio(),
+            rotina.getDataEnvioCoordenacao(),
             rotina.getDataLiberacao(),
             Boolean.TRUE.equals(rotina.getEditada()),
             rotina.getVersaoAtual() != null ? rotina.getVersaoAtual() : 1,

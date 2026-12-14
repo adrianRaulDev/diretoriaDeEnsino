@@ -96,13 +96,16 @@ interface DiaConfig {
         </div>
 
         <div class="field" style="margin:0;">
-          <label>Responsável</label>
-          <input [value]="auth.user()?.nome || ''" readonly />
+          <label>Responsável / Coordenação</label>
+          <input [value]="(auth.user()?.nome || '') + (r.coordenacaoNome ? ' · ' + r.coordenacaoNome : '')" readonly />
         </div>
 
         <div class="field" style="margin:0;">
-          <label>Prazo Limite</label>
-          <input [value]="(r.prazoLimite | date:'dd/MM/yyyy HH:mm') || ''" readonly />
+          <label>{{ r.prazoInternoLimite ? 'Prazo Interno (Coord.)' : 'Prazo Oficial (Diretoria)' }}</label>
+          <input [value]="((r.prazoInternoLimite || r.prazoLimite) | date:'dd/MM/yyyy HH:mm') || ''" readonly />
+          @if (r.prazoInternoLimite) {
+            <small class="muted">Oficial Diretoria: {{ r.prazoLimite | date:'dd/MM/yyyy HH:mm' }}</small>
+          }
         </div>
 
         <div class="field" style="margin:0;">
@@ -126,6 +129,19 @@ interface DiaConfig {
         </div>
       }
 
+      @if (r.status === 'ENVIADO_COORDENACAO' && !r.blocoCoordenacaoEnviado) {
+        <div class="alert alert-info">
+          <strong>Rotina enviada para a Coordenação!</strong> Enquanto o Coordenador ainda não tiver enviado o bloco semanal ao Diretor de Ensino, você pode editar os turnos à vontade e clicar em <strong>Salvar Alterações</strong> sem precisar solicitar aprovação.
+          @if (r.atrasoPrazoInterno) {
+            <br /><small>Observação: entregue após o prazo interno da coordenação.</small>
+          }
+        </div>
+      }
+      @if (r.blocoCoordenacaoEnviado && r.status === 'RASCUNHO') {
+        <div class="alert alert-warning">
+          <strong>Bloco da coordenação já enviado ao Diretor de Ensino.</strong> Para entregar sua rotina agora, conclua o preenchimento e solicite liberação individual de envio em atraso ao Diretor de Ensino.
+        </div>
+      }
       @if (r.status === 'LIBERADO_ATRASO') {
         <div class="alert alert-info">
           A Diretoria de Ensino liberou seu envio. Ao concluir, a rotina será registrada como <strong>Entregue Fora do Prazo</strong>.
@@ -288,7 +304,7 @@ interface DiaConfig {
                 Salvar Rascunho
               </button>
               <button type="button" class="btn-primary" [disabled]="salvando()" (click)="enviarRotina()">
-                {{ r.status === 'LIBERADO_ATRASO' ? 'Enviar Rotina (Com Atraso)' : 'Enviar Rotina Semanal' }}
+                {{ textoBotaoEnvio(r) }}
               </button>
             </div>
           }
@@ -462,7 +478,9 @@ export class MinhaRotinaComponent implements OnInit {
   bloqueado = computed(() => {
     const r = this.rotina();
     if (!r) return true;
+    if (r.podeEditarLivremente) return false;
     if (r.status === 'RASCUNHO' || r.status === 'LIBERADO_ATRASO') return false;
+    if (r.status === 'ENVIADO_COORDENACAO' && !r.blocoCoordenacaoEnviado) return false;
     if (this.entregue() && r.statusEdicao === 'LIBERADA') return false;
     return true;
   });
@@ -570,6 +588,14 @@ export class MinhaRotinaComponent implements OnInit {
         this.toast.error(err.error?.message || 'Erro ao salvar edição da rotina.');
       }
     });
+  }
+
+  textoBotaoEnvio(r: RotinaResponse): string {
+    if (r.status === 'LIBERADO_ATRASO') return 'Enviar Rotina (Com Atraso)';
+    if (r.status === 'ENVIADO_COORDENACAO' && !r.blocoCoordenacaoEnviado) return 'Salvar Alterações';
+    if (r.coordenacaoId && !this.auth.isCoordenador()) return 'Enviar para Coordenação';
+    if (r.coordenacaoId && this.auth.isCoordenador()) return 'Marcar Pronta para o Bloco';
+    return 'Enviar Rotina Semanal';
   }
 
   mudarSemana(data: string): void {

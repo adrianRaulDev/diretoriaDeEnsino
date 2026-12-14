@@ -72,20 +72,20 @@ import { formatarDataBr, somarDias } from '../../core/utils/date.util';
           />
 
           <div class="report-filter-bar">
-            <div class="field" class="filter-field">
-              <label>Divisão</label>
+            <div class="field filter-field">
+              <label>Coordenação</label>
               <select
-                [ngModel]="filtro().divisao"
-                (ngModelChange)="atualizarFiltro({ divisao: $event })"
+                [ngModel]="filtro().coordenacaoId"
+                (ngModelChange)="atualizarFiltro({ coordenacaoId: $event, divisao: 'TODAS' })"
               >
-                <option value="TODAS">Todas as Divisões</option>
-                @for (d of divisoesDisponiveis(); track d) {
-                  <option [value]="d">{{ d }}</option>
+                <option value="TODAS">Todas as Coordenações</option>
+                @for (c of coordenacoesDisponiveis(); track c.id) {
+                  <option [value]="c.id">{{ c.nome }}</option>
                 }
               </select>
             </div>
 
-            <div class="field" class="filter-field">
+            <div class="field filter-field">
               <label>Status da Entrega</label>
               <select
                 [ngModel]="filtro().status"
@@ -209,7 +209,7 @@ import { formatarDataBr, somarDias } from '../../core/utils/date.util';
                 <tr>
                   <th>Semana</th>
                   <th>Responsável</th>
-                  <th>Divisão</th>
+                  <th>Coordenação</th>
                   <th>Status</th>
                   <th>Visitas</th>
                   <th>Envio</th>
@@ -221,9 +221,9 @@ import { formatarDataBr, somarDias } from '../../core/utils/date.util';
                   <tr>
                     <td class="tabular" data-label="Semana">{{ formatarDataBr(item.dataInicioSemana) }}</td>
                     <td class="card-primary-cell" data-label="Responsável"><strong>{{ item.responsavel }}</strong></td>
-                    <td data-label="Divisão">
-                      @if (item.divisao) {
-                        <span class="divisao-badge">{{ item.divisao }}</span>
+                    <td data-label="Coordenação">
+                      @if ((item.coordenacaoNome || item.divisao)) {
+                        <span class="divisao-badge">{{ (item.coordenacaoNome || item.divisao) }}</span>
                       } @else {
                         <span class="muted">—</span>
                       }
@@ -363,6 +363,7 @@ export class RelatoriosComponent implements OnInit {
     numeroPeriodo: new Date().getMonth() + 1,
     dataInicio: this.prefs.semana(),
     dataFim: somarDias(this.prefs.semana(), 4),
+    coordenacaoId: 'TODAS',
     divisao: 'TODAS',
     status: '',
     apenasEditadas: false,
@@ -379,7 +380,7 @@ export class RelatoriosComponent implements OnInit {
   pdfAnexoId = signal<string | null>(null);
   pdfAnexoNome = signal<string | null>(null);
 
-  divisoesDisponiveis = computed(() => this.resumo()?.divisoesDisponiveis ?? []);
+  coordenacoesDisponiveis = computed(() => this.resumo()?.coordenacoesDisponiveis ?? []);
 
   taxaPontualidade = computed(() => {
     const r = this.resumo();

@@ -16,6 +16,7 @@ public record UsuarioCreateRequest(
     @NotBlank @Size(min = 6) String senha,
     @NotNull Perfil perfil,
     Funcao funcao,
+    UUID coordenacaoId,
     String divisao,
     Set<UUID> escolasIds
 ) {}

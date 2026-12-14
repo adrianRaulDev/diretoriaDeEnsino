@@ -3,12 +3,15 @@ import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DashboardService } from '../../core/services/dashboard.service';
 import { RotinaService } from '../../core/services/rotina.service';
+import { CoordenacaoService } from '../../core/services/coordenacao.service';
+import { AuthService } from '../../core/services/auth.service';
 import { AppPreferencesService } from '../../core/services/app-preferences.service';
 import { ToastService } from '../../core/services/toast.service';
 import { RotinaHistoricoModalComponent } from '../../shared/rotina-historico-modal.component';
 import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal.component';
 import { ActionMenuComponent, ActionMenuItem } from '../../shared/action-menu.component';
 import {
+  BlocoCoordenacaoResumo,
   DashboardSemanalResponse,
   ResumoEntregaSemanal,
   RotinaResponse,
@@ -31,10 +34,23 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
     <div class="no-print">
       <div class="page-header">
         <div>
-          <span class="eyebrow">PAINEL DA DIRETORIA DE ENSINO</span>
-          <h2>Entregas da Semana</h2>
+          <span class="eyebrow">
+            {{ auth.isCoordenador() ? 'PAINEL DA COORDENAÇÃO' : 'PAINEL DA DIRETORIA DE ENSINO' }}
+          </span>
+          <h2>
+            @if (auth.isCoordenador()) {
+              {{ minhaCoordenacaoBloco()?.coordenacaoNome || auth.user()?.coordenacaoNome || 'Minha Coordenação' }}
+            } @else if (blocoSelecionado(); as b) {
+              Bloco: {{ b.coordenacaoNome }}
+            } @else {
+              Entregas da Semana
+            }
+          </h2>
           <p class="subtitle">
             Semana de <strong>{{ formatarDataBr(semanaSelecionada()) }}</strong> a <strong>{{ formatarDataBr(sextaSemana()) }}</strong>
+            @if (blocoSelecionado(); as b) {
+              @if (b.coordenadorNome) { · Coordenador(a): <strong>{{ b.coordenadorNome }}</strong> }
+            }
           </p>
         </div>
 
@@ -47,29 +63,175 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
             title="Selecionar semana"
           />
 
-          <select
-            class="select-divisao"
-            [ngModel]="filtroDivisao()"
-            (ngModelChange)="filtroDivisao.set($event)"
-            aria-label="Filtrar por divisão"
-          >
-            <option value="TODAS">Todas</option>
-            @for (div of divisoesDisponiveis(); track div) {
-              <option [value]="div">{{ div }}</option>
-            }
-          </select>
+          @if (auth.isGestorDiretoria()) {
+            <select
+              class="select-divisao"
+              [ngModel]="filtroCoordenacaoId()"
+              (ngModelChange)="filtroCoordenacaoId.set($event)"
+              aria-label="Filtrar por coordenação"
+            >
+              <option value="TODAS">Todas as Coordenações</option>
+              @for (b of blocos(); track b.coordenacaoId) {
+                <option [value]="b.coordenacaoId">{{ b.coordenacaoNome }}</option>
+              }
+            </select>
 
-          <button type="button" class="btn-ghost" (click)="abrirConfigPrazo()" title="Configurar prazo semanal">
-            <svg viewBox="0 0 24 24" class="ico"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"/></svg>
-            Prazo
-          </button>
+            <button type="button" class="btn-ghost" (click)="abrirConfigPrazo()" title="Configurar prazo oficial semanal">
+              <svg viewBox="0 0 24 24" class="ico"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"/></svg>
+              Prazo Oficial
+            </button>
+          }
+
+          @if (auth.isCoordenador()) {
+            <button type="button" class="btn-ghost" (click)="abrirConfigPrazoInterno()" title="Configurar prazo interno dos supervisores">
+              <svg viewBox="0 0 24 24" class="ico"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"/></svg>
+              Prazo Interno
+            </button>
+
+            @if (minhaCoordenacaoBloco(); as meuBloco) {
+              @if (!meuBloco.blocoEnviado) {
+                <button type="button" class="btn-success" (click)="abrirModalEnviarBloco()">
+                  Enviar Bloco ao Diretor
+                </button>
+              }
+            }
+          }
 
           <button type="button" class="btn-primary" (click)="modalGeralAberto.set(true)">
             <svg viewBox="0 0 24 24" class="ico"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm4 18H6V4h7v5h5v11z"/></svg>
-            Relatório Geral Consolidado
+            Relatório Consolidado
           </button>
         </div>
       </div>
+
+      <!-- CARD DE ENVIO DO BLOCO PARA COORDENADOR -->
+      @if (auth.isCoordenador() && minhaCoordenacaoBloco(); as meuBloco) {
+        <section class="card coordenador-bloco-banner" [class.bloco-enviado]="meuBloco.blocoEnviado">
+          <div class="bloco-banner-info">
+            <div class="status-cell-wrap" style="margin-bottom:0.35rem;">
+              @if (meuBloco.blocoEnviado) {
+                <span class="status-badge" data-status="ENTREGUE_NO_PRAZO">Bloco Enviado à Diretoria</span>
+              } @else {
+                <span class="status-badge" data-status="AGUARDANDO_LIBERACAO">Bloco Aguardando Envio</span>
+              }
+              @if (meuBloco.prazoInternoLimite) {
+                <span class="divisao-badge">Prazo interno dos supervisores: {{ meuBloco.prazoInternoLimite | date:'dd/MM/yyyy HH:mm' }}</span>
+              }
+            </div>
+
+            @if (meuBloco.blocoEnviado) {
+              <p class="muted" style="margin:0;font-size:0.86rem;">
+                Enviado em <strong>{{ meuBloco.dataEnvioBloco | date:'dd/MM/yyyy HH:mm' }}</strong>
+                @if (meuBloco.enviadoPorNome) { por <strong>{{ meuBloco.enviadoPorNome }}</strong> }.
+                Supervisores pendentes ou que precisarem editar devem solicitar aprovação individual ao Diretor de Ensino.
+              </p>
+            } @else {
+              <p class="muted" style="margin:0;font-size:0.86rem;">
+                <strong>{{ meuBloco.enviadasCoordenacao }}</strong> rotina(s) recebida(s) na coordenação ·
+                <strong>{{ meuBloco.pendentes }}</strong> ainda pendente(s).
+                Você pode enviar o bloco ao Diretor de Ensino mesmo que algum supervisor ainda não tenha concluído a dele.
+              </p>
+            }
+          </div>
+
+          @if (!meuBloco.blocoEnviado) {
+            <button type="button" class="btn-success" (click)="abrirModalEnviarBloco()">
+              Enviar Bloco da Coordenação
+            </button>
+          }
+        </section>
+      }
+
+      <!-- SEÇÃO DE BLOCOS POR COORDENAÇÃO (DIRETOR DE ENSINO / ADMIN) -->
+      @if (auth.isGestorDiretoria() && blocos().length > 0) {
+        <section class="blocos-section">
+          <div class="blocos-section-head">
+            <div>
+              <h3>Blocos por Coordenação ({{ blocos().length }})</h3>
+              <p class="muted table-sub">Clique em uma coordenação para acompanhar individualmente seu coordenador, supervisores, demandas e relatórios</p>
+            </div>
+            @if (filtroCoordenacaoId() !== 'TODAS') {
+              <button type="button" class="btn-xs btn-ghost" (click)="filtroCoordenacaoId.set('TODAS')">
+                Ver Todas as Coordenações
+              </button>
+            }
+          </div>
+
+          <div class="blocos-grid">
+            @for (b of blocos(); track b.coordenacaoId) {
+              <article
+                class="card bloco-card"
+                [class.selected]="filtroCoordenacaoId() === b.coordenacaoId"
+                (click)="alternarBloco(b.coordenacaoId)"
+              >
+                <div class="bloco-card-top">
+                  <div>
+                    <h4 class="bloco-title">{{ b.coordenacaoNome }}</h4>
+                    <small class="muted">
+                      Coord.: <strong>{{ b.coordenadorNome || 'Não definido' }}</strong>
+                    </small>
+                  </div>
+                  @if (b.blocoEnviado) {
+                    <span class="status-badge" data-status="ENTREGUE_NO_PRAZO">Enviado</span>
+                  } @else {
+                    <span class="status-badge" data-status="AGUARDANDO_LIBERACAO">Aguardando</span>
+                  }
+                </div>
+
+                <div class="bloco-progress-wrap">
+                  <div class="freq-school-meta" style="font-size:0.78rem;">
+                    <span class="muted">Entregas oficiais</span>
+                    <strong class="tabular">{{ b.entreguesNoPrazo + b.entreguesForaDoPrazo }}/{{ b.totalMembros }}</strong>
+                  </div>
+                  <div class="mini-bar">
+                    <div class="mini-bar-fill" [style.width.%]="progressoBloco(b)"></div>
+                  </div>
+                </div>
+
+                <div class="bloco-metrics">
+                  <span class="leg"><i class="dot-green"></i> {{ b.entreguesNoPrazo }} prazo</span>
+                  <span class="leg"><i class="dot-orange"></i> {{ b.entreguesForaDoPrazo }} atraso</span>
+                  @if (b.enviadasCoordenacao > 0) {
+                    <span class="leg"><i class="dot-blue"></i> {{ b.enviadasCoordenacao }} na coord.</span>
+                  }
+                  <span class="leg"><i class="dot-yellow"></i> {{ b.pendentes }} pend.</span>
+                </div>
+
+                <div class="bloco-card-footer">
+                  @if (b.aguardandoLiberacao + b.aguardandoEdicao > 0) {
+                    <span class="demanda-pill">
+                      {{ b.aguardandoLiberacao + b.aguardandoEdicao }} demanda(s)
+                    </span>
+                  } @else if (b.blocoEnviado && b.dataEnvioBloco) {
+                    <small class="muted tabular">{{ b.dataEnvioBloco | date:'dd/MM HH:mm' }}</small>
+                  } @else {
+                    <small class="muted">Bloco ainda não enviado</small>
+                  }
+
+                  <div class="actions-col" (click)="$event.stopPropagation()">
+                    <button
+                      type="button"
+                      class="btn-xs btn-ghost"
+                      (click)="dashboardService.baixarGeral(semanaSelecionada(), 'pdf', { coordenacaoId: b.coordenacaoId, incluirHistorico: incluirHistoricoRelatorio() })"
+                      title="Baixar PDF deste bloco"
+                    >
+                      PDF
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-xs btn-ghost"
+                      (click)="dashboardService.baixarGeral(semanaSelecionada(), 'excel', { coordenacaoId: b.coordenacaoId, incluirHistorico: incluirHistoricoRelatorio() })"
+                      title="Baixar Excel deste bloco"
+                    >
+                      Excel
+                    </button>
+                  </div>
+                </div>
+              </article>
+            }
+          </div>
+        </section>
+      }
 
       <!-- 4 KPI Cards (Azul, Verde, Laranja, Amarelo) -->
       <div class="kpi-row-4">
@@ -80,6 +242,9 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
           <div>
             <strong class="kpi-num">{{ kpis().equipe }}</strong>
             <span class="kpi-sub">Equipe</span>
+            @if (kpis().naCoordenacao > 0) {
+              <small class="kpi-hint">{{ kpis().naCoordenacao }} pronta(s) na coordenação</small>
+            }
           </div>
         </div>
 
@@ -195,8 +360,8 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
       <section class="card">
         <div class="section-header">
           <div>
-            <h3>Coordenadores e Supervisores</h3>
-            <p class="muted table-sub">Rotinas editadas preservam o status original e exibem a tag Editada com histórico completo</p>
+            <h3>{{ auth.isCoordenador() ? 'Equipe da Minha Coordenação' : 'Coordenadores e Supervisores' }}</h3>
+            <p class="muted table-sub">Acompanhamento individual de entregas, status na coordenação, atrasos e edições</p>
           </div>
           <div class="filters">
             <input
@@ -209,6 +374,7 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
               <option value="TODOS">Todos</option>
               <option value="ENTREGUE_NO_PRAZO">No prazo</option>
               <option value="ENTREGUE_FORA_DO_PRAZO">Com atraso</option>
+              <option value="ENVIADO_COORDENACAO">Na Coordenação</option>
               <option value="AGUARDANDO_LIBERACAO">Aguardando Liberação</option>
               <option value="PENDENTE">Pendentes</option>
             </select>
@@ -221,7 +387,7 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
               <tr>
                 <th>Nome</th>
                 <th>Função</th>
-                <th>Divisão</th>
+                <th>Coordenação</th>
                 <th>Status</th>
                 <th>Envio</th>
                 <th style="text-align:right;">Ações</th>
@@ -232,9 +398,9 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
                 <tr>
                   <td class="card-primary-cell" data-label="Nome"><strong>{{ item.responsavel }}</strong></td>
                   <td data-label="Função">{{ labelFuncao(item.funcao) }}</td>
-                  <td data-label="Divisão">
-                    @if (item.divisao) {
-                      <span class="divisao-badge">{{ item.divisao }}</span>
+                  <td data-label="Coordenação">
+                    @if (item.coordenacaoNome || item.divisao) {
+                      <span class="divisao-badge">{{ item.coordenacaoNome || item.divisao }}</span>
                     } @else {
                       <span class="muted">—</span>
                     }
@@ -244,6 +410,9 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
                       <span class="status-badge" [attr.data-status]="item.status">
                         {{ labelStatus(item.status) }}
                       </span>
+                      @if (item.atrasoPrazoInterno && item.status === 'ENVIADO_COORDENACAO') {
+                        <span class="edited-badge">Após prazo interno</span>
+                      }
                       @if (item.editada) {
                         <span class="edited-badge">Editada · v{{ item.versaoAtual || 2 }}</span>
                       }
@@ -252,7 +421,15 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
                       }
                     </div>
                   </td>
-                  <td class="tabular" data-label="Envio">{{ item.dataEnvio ? (item.dataEnvio | date:'dd/MM/yyyy HH:mm') : '—' }}</td>
+                  <td class="tabular" data-label="Envio">
+                    @if (item.dataEnvio) {
+                      {{ item.dataEnvio | date:'dd/MM/yyyy HH:mm' }}
+                    } @else if (item.dataEnvioCoordenacao) {
+                      <span class="muted">{{ item.dataEnvioCoordenacao | date:'dd/MM/yyyy HH:mm' }} (coord.)</span>
+                    } @else {
+                      —
+                    }
+                  </td>
                   <td class="card-actions-cell" data-label="Ações" style="text-align:right;">
                     <app-action-menu
                       [items]="acoesDashboard(item)"
@@ -272,6 +449,110 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
       </section>
     </div>
 
+    <!-- Modal Enviar Bloco da Coordenação ao Diretor -->
+    @if (modalEnviarBlocoAberto()) {
+      <div class="modal-backdrop no-print" (click)="modalEnviarBlocoAberto.set(false)">
+        <div class="modal" (click)="$event.stopPropagation()">
+          <div class="modal-header">
+            <div>
+              <span class="eyebrow">ENVIO CONSOLIDADO DA COORDENAÇÃO</span>
+              <h3>Enviar Bloco ao Diretor de Ensino</h3>
+            </div>
+            <button type="button" class="btn-ghost btn-sm" (click)="modalEnviarBlocoAberto.set(false)">Fechar</button>
+          </div>
+
+          <p class="muted" style="margin-top:0;">
+            Serão enviadas ao Diretor de Ensino a <strong>sua rotina</strong> e todas as rotinas já entregues pelos seus supervisores para a semana de
+            <strong>{{ formatarDataBr(semanaSelecionada()) }}</strong>.
+          </p>
+
+          <div class="bloco-confirm-box">
+            <div><strong>Prontas para enviar neste bloco:</strong> {{ prontasParaEnviarBloco().length }}</div>
+            <ul class="bloco-list">
+              @for (m of prontasParaEnviarBloco(); track m.usuarioId) {
+                <li>✓ {{ m.responsavel }} ({{ labelFuncao(m.funcao) }})</li>
+              } @empty {
+                <li class="muted">Nenhuma rotina pronta ainda.</li>
+              }
+            </ul>
+
+            @if (pendentesNoEnvioBloco().length > 0) {
+              <div style="margin-top:0.65rem;color:var(--orange-dark);">
+                <strong>Ainda pendentes ({{ pendentesNoEnvioBloco().length }}):</strong>
+              </div>
+              <ul class="bloco-list">
+                @for (m of pendentesNoEnvioBloco(); track m.usuarioId) {
+                  <li>• {{ m.responsavel }} (precisará solicitar liberação individual ao Diretor)</li>
+                }
+              </ul>
+            }
+          </div>
+
+          <div class="field" style="margin-top:0.85rem;">
+            <label>Observação do Coordenador (opcional)</label>
+            <textarea
+              rows="3"
+              [ngModel]="observacaoBloco()"
+              (ngModelChange)="observacaoBloco.set($event)"
+              placeholder="Ex.: Supervisor X em licença médica; demais rotas conferidas..."
+            ></textarea>
+          </div>
+
+          <div class="modal-actions" style="justify-content:flex-end;">
+            <button type="button" class="btn-ghost" (click)="modalEnviarBlocoAberto.set(false)">Cancelar</button>
+            <button type="button" class="btn-success" [disabled]="enviandoBloco()" (click)="confirmarEnviarBloco()">
+              {{ enviandoBloco() ? 'Enviando Bloco...' : 'Confirmar Envio do Bloco' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+
+    <!-- Modal Configurar Prazo Interno (Coordenador) -->
+    @if (modalPrazoInternoAberto()) {
+      <div class="modal-backdrop no-print" (click)="modalPrazoInternoAberto.set(false)">
+        <div class="modal" (click)="$event.stopPropagation()">
+          <div class="modal-header">
+            <div>
+              <span class="eyebrow">PRAZO DA COORDENAÇÃO</span>
+              <h3>Configurar Prazo Interno dos Supervisores</h3>
+            </div>
+            <button type="button" class="btn-ghost btn-sm" (click)="modalPrazoInternoAberto.set(false)">Fechar</button>
+          </div>
+
+          <p class="muted" style="margin-top:0;font-size:0.85rem;">
+            Define até quando os supervisores da sua coordenação devem enviar as rotas para você antes do envio do bloco ao Diretor de Ensino.
+          </p>
+
+          <div class="field">
+            <label>Dia limite interno em relação à segunda-feira da rotina</label>
+            <select [ngModel]="prazoInternoDiaOffset()" (ngModelChange)="prazoInternoDiaOffset.set(+$event)">
+              @for (op of opcoesDiaPrazo; track op.offset) {
+                <option [value]="op.offset">{{ op.label }}</option>
+              }
+            </select>
+          </div>
+
+          <div class="field">
+            <label>Horário limite interno</label>
+            <input type="time" [ngModel]="prazoInternoHora()" (ngModelChange)="prazoInternoHora.set($event)" />
+          </div>
+
+          <label class="check-row">
+            <input type="checkbox" [ngModel]="aplicarRascunhosInterno()" (ngModelChange)="aplicarRascunhosInterno.set($event)" />
+            Aplicar aos rascunhos abertos da equipe desta semana em diante
+          </label>
+
+          <div class="modal-actions" style="margin-top: 1.25rem;justify-content:flex-end;">
+            <button type="button" class="btn-ghost" (click)="modalPrazoInternoAberto.set(false)">Cancelar</button>
+            <button type="button" class="btn-primary" [disabled]="salvandoPrazo()" (click)="salvarConfigPrazoInterno()">
+              {{ salvandoPrazo() ? 'Salvando...' : 'Salvar Prazo Interno' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+
     <!-- Modal Relatório Individual -->
     @if (rotinaDetalhe(); as det) {
       <div class="modal-backdrop" (click)="rotinaDetalhe.set(null)">
@@ -287,9 +568,9 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
           <div class="print-sheet">
             <div class="print-meta-grid">
               <div><span class="muted">Responsável:</span> <strong>{{ det.responsavelNome }}</strong></div>
-              <div><span class="muted">Função:</span> <strong>{{ labelFuncao(det.funcao) }}</strong></div>
+              <div><span class="muted">Função / Coordenação:</span> <strong>{{ labelFuncao(det.funcao) }} @if (det.coordenacaoNome) { · {{ det.coordenacaoNome }} }</strong></div>
               <div><span class="muted">Semana:</span> <strong>{{ formatarDataBr(det.dataInicioSemana) }} a {{ formatarDataBr(somarDias(det.dataInicioSemana, 4)) }}</strong></div>
-              <div><span class="muted">Enviado em:</span> <strong>{{ det.dataEnvio ? (det.dataEnvio | date:'dd/MM/yyyy HH:mm') : '—' }}</strong></div>
+              <div><span class="muted">Enviado em:</span> <strong>{{ det.dataEnvio ? (det.dataEnvio | date:'dd/MM/yyyy HH:mm') : (det.dataEnvioCoordenacao ? (det.dataEnvioCoordenacao | date:'dd/MM/yyyy HH:mm') + ' (coord.)' : '—') }}</strong></div>
               <div style="grid-column: 1 / -1;display:flex;flex-wrap:wrap;gap:0.45rem;align-items:center;">
                 <span class="status-badge" [attr.data-status]="det.status">{{ labelStatus(det.status) }}</span>
                 @if (det.editada) {
@@ -376,7 +657,7 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
           <div class="modal-header no-print">
             <div>
               <span class="eyebrow">CONSOLIDADO SEMANAL</span>
-              <h3>Relatório Geral Consolidado</h3>
+              <h3>{{ blocoSelecionado() ? 'Relatório do Bloco — ' + blocoSelecionado()?.coordenacaoNome : 'Relatório Geral Consolidado' }}</h3>
               <p class="subtitle">Semana de {{ formatarDataBr(semanaSelecionada()) }} a {{ formatarDataBr(sextaSemana()) }}</p>
             </div>
             <button type="button" class="btn-ghost btn-sm" (click)="modalGeralAberto.set(false)">Fechar</button>
@@ -389,17 +670,17 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
                   <tr>
                     <th>Responsável</th>
                     <th>Função</th>
-                    <th>Divisão</th>
+                    <th>Coordenação</th>
                     <th>Status</th>
                     <th>Enviado em</th>
                   </tr>
                 </thead>
                 <tbody>
-                  @for (item of entregasPorDivisao(); track item.usuarioId) {
+                  @for (item of entregasPorCoordenacao(); track item.usuarioId) {
                     <tr class="print-avoid-break">
                       <td><strong>{{ item.responsavel }}</strong></td>
                       <td>{{ labelFuncao(item.funcao) }}</td>
-                      <td>{{ item.divisao || '—' }}</td>
+                      <td>{{ item.coordenacaoNome || item.divisao || '—' }}</td>
                       <td>
                         <div class="status-cell-wrap">
                           <span class="status-badge" [attr.data-status]="item.status">{{ labelStatus(item.status) }}</span>
@@ -422,10 +703,10 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
               Incluir histórico de edições no PDF/Excel
             </label>
             <div class="actions-col">
-              <button type="button" class="btn-success" (click)="dashboardService.baixarGeral(semanaSelecionada(), 'excel', { divisao: filtroDivisao(), incluirHistorico: incluirHistoricoRelatorio() })">
+              <button type="button" class="btn-success" (click)="dashboardService.baixarGeral(semanaSelecionada(), 'excel', { coordenacaoId: filtroCoordenacaoId(), incluirHistorico: incluirHistoricoRelatorio() })">
                 Exportar Excel Multi-Abas
               </button>
-              <button type="button" class="btn-ghost" (click)="dashboardService.baixarGeral(semanaSelecionada(), 'pdf', { divisao: filtroDivisao(), incluirHistorico: incluirHistoricoRelatorio() })">
+              <button type="button" class="btn-ghost" (click)="dashboardService.baixarGeral(semanaSelecionada(), 'pdf', { coordenacaoId: filtroCoordenacaoId(), incluirHistorico: incluirHistoricoRelatorio() })">
                 Baixar PDF Institucional
               </button>
               <button type="button" class="btn-primary" (click)="imprimir()">
@@ -437,14 +718,14 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
       </div>
     }
 
-    <!-- Modal Configurar Prazo -->
+    <!-- Modal Configurar Prazo Oficial (Diretor / Admin) -->
     @if (modalPrazoAberto()) {
       <div class="modal-backdrop no-print" (click)="modalPrazoAberto.set(false)">
         <div class="modal" (click)="$event.stopPropagation()">
           <div class="modal-header">
             <div>
               <span class="eyebrow">DIRETORIA DE ENSINO</span>
-              <h3>Configurar Prazo Semanal de Entrega</h3>
+              <h3>Configurar Prazo Oficial Semanal</h3>
             </div>
             <button type="button" class="btn-ghost btn-sm" (click)="modalPrazoAberto.set(false)">Fechar</button>
           </div>
@@ -498,6 +779,8 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
 export class DashboardComponent implements OnInit {
   dashboardService = inject(DashboardService);
   private rotinaService = inject(RotinaService);
+  private coordenacaoService = inject(CoordenacaoService);
+  auth = inject(AuthService);
   private prefs = inject(AppPreferencesService);
   private toast = inject(ToastService);
 
@@ -506,6 +789,8 @@ export class DashboardComponent implements OnInit {
   readonly donutCirc = 2 * Math.PI * 62;
 
   opcoesDiaPrazo = [
+    { offset: -5, label: 'Quarta-feira da semana anterior' },
+    { offset: -4, label: 'Quinta-feira da semana anterior' },
     { offset: -3, label: 'Sexta-feira da semana anterior' },
     { offset: -2, label: 'Sábado da semana anterior' },
     { offset: -1, label: 'Domingo da semana anterior' },
@@ -527,7 +812,7 @@ export class DashboardComponent implements OnInit {
   pdfRotinaId = signal<string | null>(null);
   pdfNome = signal<string | null>(null);
 
-  filtroDivisao = signal<string>('TODAS');
+  filtroCoordenacaoId = signal<string>('TODAS');
   filtroStatus = signal<string>('TODOS');
   buscaResponsavel = signal<string>('');
 
@@ -538,30 +823,55 @@ export class DashboardComponent implements OnInit {
   prazoAtualizadoInfo = signal<string | null>(null);
   salvandoPrazo = signal(false);
 
-  sextaSemana = computed(() => somarDias(this.semanaSelecionada(), 4));
+  modalPrazoInternoAberto = signal(false);
+  prazoInternoDiaOffset = signal(-1);
+  prazoInternoHora = signal('18:00');
+  aplicarRascunhosInterno = signal(true);
 
-  divisoesDisponiveis = computed(() => {
-    const lista = this.resumo()?.entregas ?? [];
-    const set = new Set<string>();
-    for (const e of lista) {
-      if (e.divisao && e.divisao.trim()) set.add(e.divisao.trim());
-    }
-    return [...set].sort();
+  modalEnviarBlocoAberto = signal(false);
+  observacaoBloco = signal('');
+  enviandoBloco = signal(false);
+
+  sextaSemana = computed(() => somarDias(this.semanaSelecionada(), 4));
+  blocos = computed(() => this.resumo()?.blocos ?? []);
+  minhaCoordenacaoBloco = computed(() => this.blocos()[0] ?? null);
+
+  blocoSelecionado = computed<BlocoCoordenacaoResumo | null>(() => {
+    const id = this.filtroCoordenacaoId();
+    if (id === 'TODAS') return null;
+    return this.blocos().find((b) => b.coordenacaoId === id) ?? null;
   });
 
-  entregasPorDivisao = computed(() => {
+  entregasPorCoordenacao = computed(() => {
     const lista = this.resumo()?.entregas ?? [];
-    const div = this.filtroDivisao();
-    if (div === 'TODAS') return lista;
-    return lista.filter((e) => e.divisao === div);
+    const cid = this.filtroCoordenacaoId();
+    if (cid === 'TODAS') return lista;
+    return lista.filter((e) => e.coordenacaoId === cid);
+  });
+
+  prontasParaEnviarBloco = computed(() => {
+    const uid = this.auth.user()?.id;
+    return this.entregasPorCoordenacao().filter(
+      (e) =>
+        e.status === 'ENVIADO_COORDENACAO' ||
+        e.status === 'ENTREGUE_NO_PRAZO' ||
+        e.status === 'ENTREGUE_FORA_DO_PRAZO' ||
+        (e.usuarioId === uid && !!e.rotinaId)
+    );
+  });
+
+  pendentesNoEnvioBloco = computed(() => {
+    const prontos = new Set(this.prontasParaEnviarBloco().map((e) => e.usuarioId));
+    return this.entregasPorCoordenacao().filter((e) => !prontos.has(e.usuarioId));
   });
 
   kpis = computed(() => {
-    const lista = this.entregasPorDivisao();
+    const lista = this.entregasPorCoordenacao();
     const noPrazo = lista.filter((e) => e.status === 'ENTREGUE_NO_PRAZO').length;
     const comAtraso = lista.filter((e) => e.status === 'ENTREGUE_FORA_DO_PRAZO').length;
+    const naCoordenacao = lista.filter((e) => e.status === 'ENVIADO_COORDENACAO').length;
     const pendentes = lista.length - noPrazo - comAtraso;
-    return { equipe: lista.length, noPrazo, comAtraso, pendentes };
+    return { equipe: lista.length, noPrazo, comAtraso, naCoordenacao, pendentes };
   });
 
   taxaEntrega = computed(() => {
@@ -610,7 +920,7 @@ export class DashboardComponent implements OnInit {
   });
 
   entregasFiltradas = computed(() => {
-    const lista = this.entregasPorDivisao();
+    const lista = this.entregasPorCoordenacao();
     const status = this.filtroStatus();
     const termo = this.buscaResponsavel().trim().toLowerCase();
 
@@ -619,7 +929,11 @@ export class DashboardComponent implements OnInit {
       const bateStatus =
         status === 'TODOS' ||
         (status === 'PENDENTE'
-          ? e.status === 'PENDENTE' || e.status === 'RASCUNHO' || e.status === 'LIBERADO_ATRASO' || e.status === 'AGUARDANDO_LIBERACAO'
+          ? e.status === 'PENDENTE' ||
+            e.status === 'RASCUNHO' ||
+            e.status === 'ENVIADO_COORDENACAO' ||
+            e.status === 'LIBERADO_ATRASO' ||
+            e.status === 'AGUARDANDO_LIBERACAO'
           : e.status === status);
       return bateNome && bateStatus;
     });
@@ -627,6 +941,15 @@ export class DashboardComponent implements OnInit {
 
   ngOnInit(): void {
     this.carregarResumo();
+  }
+
+  progressoBloco(b: BlocoCoordenacaoResumo): number {
+    if (!b.totalMembros) return 0;
+    return Math.round(((b.entreguesNoPrazo + b.entreguesForaDoPrazo) / b.totalMembros) * 100);
+  }
+
+  alternarBloco(coordenacaoId: string): void {
+    this.filtroCoordenacaoId.set(this.filtroCoordenacaoId() === coordenacaoId ? 'TODAS' : coordenacaoId);
   }
 
   barH(valor: number): number {
@@ -651,20 +974,88 @@ export class DashboardComponent implements OnInit {
     });
   }
 
+  abrirModalEnviarBloco(): void {
+    this.observacaoBloco.set('');
+    this.modalEnviarBlocoAberto.set(true);
+  }
+
+  confirmarEnviarBloco(): void {
+    this.enviandoBloco.set(true);
+    this.coordenacaoService.enviarMeuBloco(this.semanaSelecionada(), this.observacaoBloco()).subscribe({
+      next: (res) => {
+        this.enviandoBloco.set(false);
+        this.modalEnviarBlocoAberto.set(false);
+        this.toast.success(
+          `Bloco enviado ao Diretor! ${res.totalEnviadasNoBloco} entregue(s)` +
+          (res.totalPendentesNoBloco > 0 ? `, ${res.totalPendentesNoBloco} pendente(s).` : '.')
+        );
+        this.carregarResumo();
+      },
+      error: (err) => {
+        this.enviandoBloco.set(false);
+        this.toast.error(err.error?.message || 'Erro ao enviar bloco da coordenação.');
+      }
+    });
+  }
+
+  abrirConfigPrazoInterno(): void {
+    const meu = this.minhaCoordenacaoBloco();
+    if (meu) {
+      this.prazoInternoDiaOffset.set(meu.prazoInternoDiaOffset ?? -1);
+      this.prazoInternoHora.set((meu.prazoInternoHora || '18:00').slice(0, 5));
+      this.aplicarRascunhosInterno.set(true);
+      this.modalPrazoInternoAberto.set(true);
+      return;
+    }
+    this.coordenacaoService.obterMinha().subscribe({
+      next: (c) => {
+        this.prazoInternoDiaOffset.set(c.prazoInternoDiaOffset ?? -1);
+        this.prazoInternoHora.set((c.prazoInternoHora || '18:00').slice(0, 5));
+        this.aplicarRascunhosInterno.set(true);
+        this.modalPrazoInternoAberto.set(true);
+      },
+      error: (err) => this.toast.error(err.error?.message || 'Não foi possível carregar o prazo interno.')
+    });
+  }
+
+  salvarConfigPrazoInterno(): void {
+    this.salvandoPrazo.set(true);
+    this.coordenacaoService
+      .atualizarPrazoInterno({
+        diaOffset: this.prazoInternoDiaOffset(),
+        horaLimite: this.prazoInternoHora(),
+        aplicarAosRascunhosAbertos: this.aplicarRascunhosInterno()
+      })
+      .subscribe({
+        next: () => {
+          this.salvandoPrazo.set(false);
+          this.modalPrazoInternoAberto.set(false);
+          this.toast.success('Prazo interno dos supervisores atualizado!');
+          this.carregarResumo();
+        },
+        error: (err) => {
+          this.salvandoPrazo.set(false);
+          this.toast.error(err.error?.message || 'Erro ao salvar prazo interno.');
+        }
+      });
+  }
+
   acoesDashboard(item: ResumoEntregaSemanal): ActionMenuItem[] {
     if (!item.rotinaId) return [];
     const lista: ActionMenuItem[] = [];
+    const gestorDiretoria = this.auth.isGestorDiretoria();
     const entregue = item.status === 'ENTREGUE_NO_PRAZO' || item.status === 'ENTREGUE_FORA_DO_PRAZO';
+    const naCoord = item.status === 'ENVIADO_COORDENACAO';
 
-    if (item.statusEdicao === 'AGUARDANDO_APROVACAO') {
+    if (gestorDiretoria && item.statusEdicao === 'AGUARDANDO_APROVACAO') {
       lista.push({ id: 'aprovar-edicao', label: 'Aprovar Edição', tone: 'success' });
       lista.push({ id: 'recusar-edicao', label: 'Recusar Edição', tone: 'warning' });
     }
-    if (item.status === 'AGUARDANDO_LIBERACAO' || item.status === 'RASCUNHO') {
+    if (gestorDiretoria && (item.status === 'AGUARDANDO_LIBERACAO' || item.status === 'RASCUNHO')) {
       lista.push({ id: 'liberar-atraso', label: 'Liberar Envio com Atraso', tone: 'warning', dividerBefore: lista.length > 0 });
     }
-    if (entregue) {
-      lista.push({ id: 'ver-relatorio', label: 'Visualizar Relatório (A4)', dividerBefore: lista.length > 0 });
+    if (entregue || naCoord) {
+      lista.push({ id: 'ver-relatorio', label: 'Visualizar Rotina (A4)', dividerBefore: lista.length > 0 });
       lista.push({ id: 'baixar-pdf', label: 'Baixar PDF Institucional', tone: 'primary' });
       lista.push({ id: 'baixar-excel', label: 'Baixar Excel (.xlsx)', tone: 'success' });
     }
@@ -771,7 +1162,7 @@ export class DashboardComponent implements OnInit {
         next: () => {
           this.salvandoPrazo.set(false);
           this.modalPrazoAberto.set(false);
-          this.toast.success('Prazo semanal atualizado com sucesso!');
+          this.toast.success('Prazo semanal oficial atualizado!');
         },
         error: (err) => {
           this.salvandoPrazo.set(false);
@@ -801,6 +1192,7 @@ export class DashboardComponent implements OnInit {
     const mapa: Record<StatusRotina, string> = {
       ENTREGUE_NO_PRAZO: 'Entregue no Prazo',
       ENTREGUE_FORA_DO_PRAZO: 'Entregue Fora do Prazo (Com Atraso)',
+      ENVIADO_COORDENACAO: 'Na Coordenação',
       AGUARDANDO_LIBERACAO: 'Aguardando Liberação de Atraso',
       LIBERADO_ATRASO: 'Liberado (Atraso)',
       RASCUNHO: 'Pendente',

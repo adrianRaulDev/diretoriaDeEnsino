@@ -50,7 +50,9 @@ public class AuthController {
             usuario.getNome(),
             usuario.getEmail(),
             usuario.getPerfil(),
-            usuario.getFuncao()
+            usuario.getFuncao(),
+            usuario.getCoordenacao() != null ? usuario.getCoordenacao().getId() : null,
+            usuario.getCoordenacaoNomeSeguro()
         ));
     }
 

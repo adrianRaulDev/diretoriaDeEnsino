@@ -11,5 +11,7 @@ public record LoginResponse(
     String nome,
     String email,
     Perfil perfil,
-    Funcao funcao
+    Funcao funcao,
+    UUID coordenacaoId,
+    String coordenacaoNome
 ) {}

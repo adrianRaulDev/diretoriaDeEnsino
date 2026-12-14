@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
 import {
+  CoordenacaoResponse,
   EscolaResponse,
   Funcao,
   MailSettingsResponse,
@@ -15,6 +16,30 @@ export class AdminService {
   private http = inject(HttpClient);
   private base = `${environment.apiUrl}/admin`;
 
+  listarCoordenacoes() {
+    return this.http.get<CoordenacaoResponse[]>(`${this.base}/coordenacoes`);
+  }
+
+  criarCoordenacao(payload: {
+    nome: string;
+    coordenadorId?: string | null;
+    prazoInternoDiaOffset?: number;
+    prazoInternoHora?: string;
+    ativa?: boolean;
+  }) {
+    return this.http.post<CoordenacaoResponse>(`${this.base}/coordenacoes`, payload);
+  }
+
+  atualizarCoordenacao(id: string, payload: {
+    nome: string;
+    coordenadorId?: string | null;
+    prazoInternoDiaOffset?: number;
+    prazoInternoHora?: string;
+    ativa?: boolean;
+  }) {
+    return this.http.put<CoordenacaoResponse>(`${this.base}/coordenacoes/${id}`, payload);
+  }
+
   listarUsuarios() {
     return this.http.get<UsuarioResponse[]>(`${this.base}/usuarios`);
   }
@@ -25,6 +50,7 @@ export class AdminService {
     senha: string;
     perfil: Perfil;
     funcao?: Funcao | null;
+    coordenacaoId?: string | null;
     divisao?: string | null;
     escolasIds?: string[];
   }) {
@@ -35,6 +61,7 @@ export class AdminService {
     nome: string;
     perfil: Perfil;
     funcao?: Funcao | null;
+    coordenacaoId?: string | null;
     divisao?: string | null;
     ativo: boolean;
   }) {

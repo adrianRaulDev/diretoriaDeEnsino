@@ -17,5 +17,6 @@ public record RelatorioPeriodoResumoResponse(
     Map<String, Long> porAcao,
     Map<String, Long> porDivisao,
     List<String> divisoesDisponiveis,
+    List<CoordenacaoOpcaoDto> coordenacoesDisponiveis,
     List<RelatorioRotinaItemDto> rotinas
 ) {}

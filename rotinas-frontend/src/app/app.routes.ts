@@ -20,7 +20,7 @@ export const routes: Routes = [
       {
         path: 'dashboard',
         component: DashboardComponent,
-        canActivate: [roleGuard(['ADMIN', 'DIRETOR_ENSINO'])]
+        canActivate: [roleGuard(['ADMIN', 'DIRETOR_ENSINO', 'COORDENADOR'])]
       },
       {
         path: 'minha-rotina',
@@ -35,17 +35,17 @@ export const routes: Routes = [
       {
         path: 'frequencia',
         component: FrequenciaComponent,
-        canActivate: [roleGuard(['ADMIN', 'DIRETOR_ENSINO'])]
+        canActivate: [roleGuard(['ADMIN', 'DIRETOR_ENSINO', 'COORDENADOR'])]
       },
       {
         path: 'solicitacoes',
         component: SolicitacoesComponent,
-        canActivate: [roleGuard(['ADMIN', 'DIRETOR_ENSINO'])]
+        canActivate: [roleGuard(['ADMIN', 'DIRETOR_ENSINO', 'COORDENADOR'])]
       },
       {
         path: 'relatorios',
         component: RelatoriosComponent,
-        canActivate: [roleGuard(['ADMIN', 'DIRETOR_ENSINO'])]
+        canActivate: [roleGuard(['ADMIN', 'DIRETOR_ENSINO', 'COORDENADOR'])]
       },
       {
         path: 'admin',

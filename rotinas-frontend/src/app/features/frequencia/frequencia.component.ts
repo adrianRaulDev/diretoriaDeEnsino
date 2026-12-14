@@ -32,9 +32,9 @@ interface GrupoSupervisorVisitas {
           class="select-divisao"
           [ngModel]="filtroDivisao()"
           (ngModelChange)="filtroDivisao.set($event)"
-          aria-label="Filtrar por divisão"
+          aria-label="Filtrar por coordenação"
         >
-          <option value="TODAS">Todas</option>
+          <option value="TODAS">Todas as Coordenações</option>
           @for (d of divisoesDisponiveis(); track d) {
             <option [value]="d">{{ d }}</option>
           }
@@ -122,7 +122,7 @@ export class FrequenciaComponent implements OnInit {
   divisoesDisponiveis = computed(() => {
     const set = new Set<string>();
     for (const u of this.equipe()) {
-      if (u.divisao && u.divisao.trim()) set.add(u.divisao.trim());
+      if ((u.coordenacaoNome || u.divisao) && (u.coordenacaoNome || u.divisao).trim()) set.add((u.coordenacaoNome || u.divisao).trim());
     }
     return [...set].sort();
   });

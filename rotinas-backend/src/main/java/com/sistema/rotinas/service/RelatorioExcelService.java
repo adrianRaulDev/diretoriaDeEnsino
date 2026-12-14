@@ -39,7 +39,7 @@ public class RelatorioExcelService {
     };
 
     private static final String[] COLUNAS_DETALHADAS = {
-        "Semana", "Responsável", "Função", "Divisão", "Status", "Editada", "Versão", "Data Envio",
+        "Semana", "Responsável", "Função", "Coordenação", "Status", "Editada", "Versão", "Data Envio",
         "Dia", "Data", "Turno", "Ação", "Local", "Deslocamento", "Descrição", "Justificativa Atraso"
     };
 
@@ -212,14 +212,14 @@ public class RelatorioExcelService {
         rowIdx++;
         Row divHdr = sheet.createRow(rowIdx++);
         divHdr.setHeightInPoints(22);
-        criarCelula(divHdr, 0, "Divisão de Ensino", blueHeader);
+        criarCelula(divHdr, 0, "Coordenação", blueHeader);
         criarCelula(divHdr, 1, "Rotinas", blueHeader);
         criarCelula(divHdr, 2, "No Prazo", blueHeader);
         criarCelula(divHdr, 3, "Fora do Prazo", blueHeader);
 
         Map<String, List<RotinaSemanal>> porDiv = rotinas.stream().collect(Collectors.groupingBy(
-            r -> r.getUsuario().getDivisao() != null && !r.getUsuario().getDivisao().isBlank()
-                ? r.getUsuario().getDivisao() : "Sem Divisão",
+            r -> r.getUsuario().getCoordenacaoNomeSeguro() != null && !r.getUsuario().getCoordenacaoNomeSeguro().isBlank()
+                ? r.getUsuario().getCoordenacaoNomeSeguro() : "Sem Coordenação",
             TreeMap::new,
             Collectors.toList()
         ));
@@ -280,7 +280,7 @@ public class RelatorioExcelService {
             String semana = rotina.getDataInicioSemana().format(DATE_BR);
             String responsavel = rotina.getUsuario().getNome();
             String funcao = rotina.getUsuario().getFuncao() != null ? rotina.getUsuario().getFuncao().name() : "-";
-            String divisao = rotina.getUsuario().getDivisao() != null ? rotina.getUsuario().getDivisao() : "-";
+            String divisao = rotina.getUsuario().getCoordenacaoNomeSeguro() != null ? rotina.getUsuario().getCoordenacaoNomeSeguro() : "-";
             String statusLabel = rotina.getStatus().getLabel();
             boolean editada = Boolean.TRUE.equals(rotina.getEditada());
             String versao = "v" + (rotina.getVersaoAtual() != null ? rotina.getVersaoAtual() : 1);
@@ -328,7 +328,7 @@ public class RelatorioExcelService {
         XSSFSheet sheet = wb.createSheet("Visitas por Escola");
         sheet.createFreezePane(0, 1);
 
-        String[] cols = {"Responsável", "Divisão", "Local / Escola", "Total de Visitas (APLICA)"};
+        String[] cols = {"Responsável", "Coordenação", "Local / Escola", "Total de Visitas (APLICA)"};
         int[] widths = {28 * 256, 22 * 256, 36 * 256, 24 * 256};
 
         Row hdr = sheet.createRow(0);
@@ -345,7 +345,7 @@ public class RelatorioExcelService {
 
         for (RotinaSemanal r : rotinas) {
             String resp = r.getUsuario().getNome();
-            String div = r.getUsuario().getDivisao() != null ? r.getUsuario().getDivisao() : "-";
+            String div = r.getUsuario().getCoordenacaoNomeSeguro() != null ? r.getUsuario().getCoordenacaoNomeSeguro() : "-";
             for (ItemRota it : r.getItens()) {
                 if (it.getDeslocamento() == Deslocamento.APLICA) {
                     ChaveVisita k = new ChaveVisita(resp, div, it.getLocalDescricao());

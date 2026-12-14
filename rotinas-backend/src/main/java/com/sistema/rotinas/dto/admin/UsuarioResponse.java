@@ -12,6 +12,8 @@ public record UsuarioResponse(
     String email,
     Perfil perfil,
     Funcao funcao,
+    UUID coordenacaoId,
+    String coordenacaoNome,
     String divisao,
     Boolean ativo,
     Set<EscolaResponse> escolas

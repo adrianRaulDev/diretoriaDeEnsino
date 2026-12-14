@@ -1,11 +1,11 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { ThemeService } from '../../core/services/theme.service';
-import { Funcao, Perfil } from '../../core/models/api.models';
+import { CoordenacaoOpcaoDto, Funcao, Perfil } from '../../core/models/api.models';
 
 @Component({
   selector: 'app-login',
@@ -166,14 +166,12 @@ import { Funcao, Perfil } from '../../core/models/api.models';
               </div>
               @if (solicitacaoForm.controls.perfilSolicitado.value === 'SUPERVISOR') {
                 <div class="field">
-                  <label>Divisão</label>
-                  <select formControlName="divisaoSolicitada">
-                    <option value="Anos Iniciais">Anos Iniciais</option>
-                    <option value="Anos Finais">Anos Finais</option>
-                    <option value="Educação Especial">Educação Especial</option>
-                    <option value="Educação Infantil">Educação Infantil</option>
-                    <option value="EJA">EJA</option>
-                    <option value="Geral">Geral</option>
+                  <label>Coordenação</label>
+                  <select formControlName="coordenacaoId">
+                    <option value="">Selecione a coordenação...</option>
+                    @for (c of coordenacoes(); track c.id) {
+                      <option [value]="c.id">{{ c.nome }}</option>
+                    }
                   </select>
                 </div>
               }
@@ -196,7 +194,7 @@ import { Funcao, Perfil } from '../../core/models/api.models';
     </div>
   `
 })
-export class LoginComponent {
+export class LoginComponent implements OnInit {
   private fb = inject(FormBuilder);
   private auth = inject(AuthService);
   private router = inject(Router);
@@ -207,6 +205,7 @@ export class LoginComponent {
   carregando = signal(false);
   mostrarSenha = signal(false);
   erro = signal<string | null>(null);
+  coordenacoes = signal<CoordenacaoOpcaoDto[]>([]);
 
   loginForm = this.fb.nonNullable.group({
     email: ['', [Validators.required, Validators.email]],
@@ -219,9 +218,21 @@ export class LoginComponent {
     senha: ['', [Validators.required, Validators.minLength(6)]],
     perfilSolicitado: ['SUPERVISOR' as Perfil, Validators.required],
     funcaoSolicitada: ['SUPERVISOR' as Funcao],
-    divisaoSolicitada: ['Anos Iniciais'],
+    coordenacaoId: [''],
     observacao: ['']
   });
+
+  ngOnInit(): void {
+    this.auth.listarCoordenacoesPublicas().subscribe({
+      next: (list) => {
+        this.coordenacoes.set(list);
+        if (list.length > 0 && !this.solicitacaoForm.controls.coordenacaoId.value) {
+          this.solicitacaoForm.controls.coordenacaoId.setValue(list[0].id);
+        }
+      },
+      error: () => {}
+    });
+  }
 
   trocarAba(nova: 'LOGIN' | 'SOLICITAR'): void {
     this.aba.set(nova);
@@ -263,7 +274,7 @@ export class LoginComponent {
       senha: v.senha,
       perfilSolicitado: v.perfilSolicitado,
       funcaoSolicitada: v.perfilSolicitado === 'SUPERVISOR' ? v.funcaoSolicitada : null,
-      divisaoSolicitada: v.perfilSolicitado === 'SUPERVISOR' ? v.divisaoSolicitada : null,
+      coordenacaoId: v.perfilSolicitado === 'SUPERVISOR' && v.coordenacaoId ? v.coordenacaoId : null,
       observacao: v.observacao
     }).subscribe({
       next: (res) => {
@@ -272,7 +283,7 @@ export class LoginComponent {
         this.solicitacaoForm.reset({
           perfilSolicitado: 'SUPERVISOR',
           funcaoSolicitada: 'SUPERVISOR',
-          divisaoSolicitada: 'Anos Iniciais'
+          coordenacaoId: this.coordenacoes()[0]?.id ?? ''
         });
         this.aba.set('LOGIN');
       },

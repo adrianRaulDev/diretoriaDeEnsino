@@ -6,6 +6,7 @@ import { DashboardService } from '../../core/services/dashboard.service';
 import { AppPreferencesService } from '../../core/services/app-preferences.service';
 import { ToastService } from '../../core/services/toast.service';
 import {
+  CoordenacaoResponse,
   EscolaResponse,
   Funcao,
   Perfil,
@@ -13,7 +14,7 @@ import {
   UsuarioResponse
 } from '../../core/models/api.models';
 
-type AdminTab = 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZO' | 'EMAIL';
+type AdminTab = 'COORDENACOES' | 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZO' | 'EMAIL';
 
 @Component({
   selector: 'app-admin',
@@ -24,11 +25,14 @@ type AdminTab = 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZO' | 'EMAIL';
       <div>
         <span class="eyebrow">CONFIGURAÇÕES DO SISTEMA</span>
         <h2>Administração</h2>
-        <p class="subtitle">Gestão de usuários, matriz de escolas, solicitações, prazo semanal e e-mail SMTP</p>
+        <p class="subtitle">Gestão de coordenações, usuários, matriz de escolas, solicitações, prazo semanal e e-mail SMTP</p>
       </div>
     </div>
 
     <div class="pill-tabs" style="margin-bottom: 1.25rem;">
+      <button type="button" [class.active]="aba() === 'COORDENACOES'" (click)="aba.set('COORDENACOES')">
+        Coordenações ({{ coordenacoes().length }})
+      </button>
       <button type="button" [class.active]="aba() === 'USUARIOS'" (click)="aba.set('USUARIOS')">
         Usuários ({{ usuarios().length }})
       </button>
@@ -42,14 +46,109 @@ type AdminTab = 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZO' | 'EMAIL';
         }
       </button>
       <button type="button" [class.active]="aba() === 'PRAZO'" (click)="abrirAbaPrazo()">
-        Prazo Semanal & Meta
+        Prazo Oficial & Meta
       </button>
       <button type="button" [class.active]="aba() === 'EMAIL'" (click)="abrirAbaEmail()">
         E-mail SMTP
       </button>
     </div>
 
-    <!-- ABA 1: USUÁRIOS -->
+    <!-- ABA 1: COORDENAÇÕES (substitui Divisão) -->
+    @if (aba() === 'COORDENACOES') {
+      <section class="card">
+        <h3 style="margin-bottom:1rem;">Nova Coordenação</h3>
+        <form [formGroup]="coordForm" (ngSubmit)="criarCoordenacao()" class="inline-form-grid">
+          <div class="field">
+            <label>Nome da Coordenação *</label>
+            <input formControlName="nome" placeholder="Ex: Anos Iniciais, Educação Infantil..." />
+          </div>
+          <div class="field">
+            <label>Coordenador Responsável</label>
+            <select formControlName="coordenadorId">
+              <option value="">Definir depois</option>
+              @for (u of potenciaisCoordenadores(); track u.id) {
+                <option [value]="u.id">{{ u.nome }} ({{ u.funcao || u.perfil }})</option>
+              }
+            </select>
+          </div>
+          <div class="field">
+            <label>Prazo Interno (Dia)</label>
+            <select formControlName="prazoInternoDiaOffset">
+              @for (op of opcoesDiaPrazo; track op.offset) {
+                <option [ngValue]="op.offset">{{ op.label }}</option>
+              }
+            </select>
+          </div>
+          <div class="field">
+            <label>Prazo Interno (Hora)</label>
+            <input type="time" formControlName="prazoInternoHora" />
+          </div>
+          <div class="field" style="justify-content: flex-end;">
+            <button class="btn-primary" type="submit" [disabled]="coordForm.invalid">Cadastrar Coordenação</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card">
+        <h3 style="margin-bottom:1rem;">Coordenações Cadastradas</h3>
+        <div class="table-wrap">
+          <table class="responsive-cards">
+            <thead>
+              <tr>
+                <th>Coordenação</th>
+                <th>Coordenador Responsável</th>
+                <th>Prazo Interno</th>
+                <th>Equipe</th>
+                <th>Status</th>
+                <th style="text-align:right;">Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (c of coordenacoes(); track c.id) {
+                <tr>
+                  <td class="card-primary-cell" data-label="Coordenação"><strong>{{ c.nome }}</strong></td>
+                  <td data-label="Coordenador">
+                    <select
+                      class="inline-select"
+                      [ngModel]="c.coordenadorId || ''"
+                      (ngModelChange)="alterarCoordenadorDaCoord(c, $event)"
+                    >
+                      <option value="">Sem coordenador</option>
+                      @for (u of potenciaisCoordenadores(); track u.id) {
+                        <option [value]="u.id">{{ u.nome }}</option>
+                      }
+                    </select>
+                  </td>
+                  <td class="tabular" data-label="Prazo Interno">
+                    {{ labelDiaOffset(c.prazoInternoDiaOffset) }} às {{ (c.prazoInternoHora || '18:00').slice(0, 5) }}
+                  </td>
+                  <td class="tabular" data-label="Equipe"><strong>{{ c.totalMembros }}</strong> membro(s)</td>
+                  <td data-label="Status">
+                    <span class="status-badge" [attr.data-status]="c.ativa ? 'ENTREGUE_NO_PRAZO' : 'ENTREGUE_FORA_DO_PRAZO'">
+                      {{ c.ativa ? 'Ativa' : 'Inativa' }}
+                    </span>
+                  </td>
+                  <td class="card-actions-cell" data-label="Ações" style="text-align:right;">
+                    <div class="actions-col" style="justify-content:flex-end;">
+                      <button type="button" class="btn-xs btn-ghost" (click)="renomearCoordenacao(c)">Renomear</button>
+                      <button type="button" class="btn-xs btn-ghost" (click)="alternarStatusCoordenacao(c)">
+                        {{ c.ativa ? 'Inativar' : 'Ativar' }}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="6" class="empty-cell">Nenhuma coordenação cadastrada.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+
+    <!-- ABA 2: USUÁRIOS -->
     @if (aba() === 'USUARIOS') {
       <section class="card">
         <h3 style="margin-bottom:1rem;">Cadastrar Usuário</h3>
@@ -69,7 +168,7 @@ type AdminTab = 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZO' | 'EMAIL';
           <div class="field">
             <label>Perfil *</label>
             <select formControlName="perfil">
-              <option value="SUPERVISOR">Supervisor / Coordenador</option>
+              <option value="SUPERVISOR">Coordenador / Supervisor</option>
               <option value="DIRETOR_ENSINO">Diretor(a) de Ensino</option>
               <option value="ADMIN">Admin</option>
             </select>
@@ -83,10 +182,11 @@ type AdminTab = 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZO' | 'EMAIL';
               </select>
             </div>
             <div class="field">
-              <label>Divisão</label>
-              <select formControlName="divisao">
-                @for (div of divisoes; track div) {
-                  <option [value]="div">{{ div }}</option>
+              <label>Coordenação</label>
+              <select formControlName="coordenacaoId">
+                <option value="">Sem coordenação</option>
+                @for (c of coordenacoesAtivas(); track c.id) {
+                  <option [value]="c.id">{{ c.nome }}</option>
                 }
               </select>
             </div>
@@ -106,7 +206,7 @@ type AdminTab = 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZO' | 'EMAIL';
                 <th>Nome</th>
                 <th>E-mail</th>
                 <th>Perfil / Função</th>
-                <th>Divisão</th>
+                <th>Coordenação</th>
                 <th>Status</th>
                 <th style="text-align:right;">Ações</th>
               </tr>
@@ -117,16 +217,16 @@ type AdminTab = 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZO' | 'EMAIL';
                   <td class="card-primary-cell" data-label="Nome"><strong>{{ u.nome }}</strong></td>
                   <td data-label="E-mail">{{ u.email }}</td>
                   <td data-label="Perfil">{{ u.perfil }} {{ u.funcao ? '(' + u.funcao + ')' : '' }}</td>
-                  <td data-label="Divisão">
+                  <td data-label="Coordenação">
                     @if (u.perfil === 'SUPERVISOR') {
                       <select
                         class="inline-select"
-                        [ngModel]="u.divisao || ''"
-                        (ngModelChange)="alterarDivisaoUsuario(u, $event)"
+                        [ngModel]="u.coordenacaoId || ''"
+                        (ngModelChange)="alterarCoordenacaoUsuario(u, $event)"
                       >
-                        <option value="">Sem divisão</option>
-                        @for (div of divisoes; track div) {
-                          <option [value]="div">{{ div }}</option>
+                        <option value="">Sem coordenação</option>
+                        @for (c of coordenacoesAtivas(); track c.id) {
+                          <option [value]="c.id">{{ c.nome }}</option>
                         }
                       </select>
                     } @else {
@@ -154,7 +254,7 @@ type AdminTab = 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZO' | 'EMAIL';
       </section>
     }
 
-    <!-- ABA 2: ESCOLAS & MATRIZ DE VÍNCULOS (inspirada no protótipo Lovable) -->
+    <!-- ABA 3: ESCOLAS & MATRIZ DE VÍNCULOS -->
     @if (aba() === 'ESCOLAS') {
       <section class="card">
         <h3 style="margin-bottom:1rem;">Nova Escola</h3>
@@ -177,7 +277,7 @@ type AdminTab = 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZO' | 'EMAIL';
         <div class="section-header">
           <div>
             <h3>Matriz de Vinculação de Escolas</h3>
-            <p class="muted table-sub">Marque ou desmarque as caixas para vincular escolas aos supervisores e coordenadores instantaneamente</p>
+            <p class="muted table-sub">Marque ou desmarque as caixas para vincular escolas aos coordenadores e supervisores</p>
           </div>
         </div>
         <div class="table-wrap">
@@ -195,8 +295,8 @@ type AdminTab = 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZO' | 'EMAIL';
                 <tr>
                   <td>
                     <strong>{{ u.nome }}</strong>
-                    @if (u.divisao) {
-                      <br /><span class="divisao-badge" style="margin-top:4px;">{{ u.divisao }}</span>
+                    @if (u.coordenacaoNome || u.divisao) {
+                      <br /><span class="divisao-badge" style="margin-top:4px;">{{ u.coordenacaoNome || u.divisao }}</span>
                     }
                   </td>
                   @for (e of escolasAtivas(); track e.id) {
@@ -214,7 +314,7 @@ type AdminTab = 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZO' | 'EMAIL';
               } @empty {
                 <tr>
                   <td [attr.colspan]="escolasAtivas().length + 1" class="empty-cell">
-                    Cadastre supervisores ou coordenadores na aba Usuários.
+                    Cadastre coordenadores ou supervisores na aba Usuários.
                   </td>
                 </tr>
               }
@@ -258,7 +358,7 @@ type AdminTab = 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZO' | 'EMAIL';
       </section>
     }
 
-    <!-- ABA 3: SOLICITAÇÕES DE ACESSO -->
+    <!-- ABA 4: SOLICITAÇÕES DE ACESSO -->
     @if (aba() === 'SOLICITACOES') {
       <section class="card">
         <h3 style="margin-bottom:1rem;">Solicitações de Acesso</h3>
@@ -268,7 +368,7 @@ type AdminTab = 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZO' | 'EMAIL';
               <tr>
                 <th>Solicitante</th>
                 <th>Perfil / Função</th>
-                <th>Divisão</th>
+                <th>Coordenação</th>
                 <th>Observação</th>
                 <th>Data</th>
                 <th>Status</th>
@@ -285,7 +385,7 @@ type AdminTab = 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZO' | 'EMAIL';
                     </div>
                   </td>
                   <td data-label="Perfil">{{ s.perfilSolicitado }} {{ s.funcaoSolicitada ? '(' + s.funcaoSolicitada + ')' : '' }}</td>
-                  <td data-label="Divisão">{{ s.divisaoSolicitada || '—' }}</td>
+                  <td data-label="Coordenação">{{ s.coordenacaoSolicitadaNome || s.divisaoSolicitada || '—' }}</td>
                   <td data-label="Observação">{{ s.observacao || '—' }}</td>
                   <td class="tabular" data-label="Data">{{ s.criadoEm | date:'dd/MM/yyyy HH:mm' }}</td>
                   <td data-label="Status">
@@ -318,10 +418,10 @@ type AdminTab = 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZO' | 'EMAIL';
       </section>
     }
 
-    <!-- ABA 4: PRAZO SEMANAL & META DE VISITAS (inspirada no protótipo Lovable) -->
+    <!-- ABA 5: PRAZO OFICIAL & META DE VISITAS -->
     @if (aba() === 'PRAZO') {
       <section class="card" style="max-width:580px;">
-        <h3 style="margin-bottom:1rem;">Prazo Limite Semanal e Meta de Visitas</h3>
+        <h3 style="margin-bottom:1rem;">Prazo Oficial Semanal (Diretoria) e Meta de Visitas</h3>
 
         <div class="field-row">
           <div class="field">
@@ -354,14 +454,14 @@ type AdminTab = 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZO' | 'EMAIL';
       </section>
     }
 
-    <!-- ABA 5: E-MAIL SMTP -->
+    <!-- ABA 6: E-MAIL SMTP -->
     @if (aba() === 'EMAIL') {
       <section class="card">
         <div class="section-header">
           <div>
             <h3>Configuração de E-mail SMTP</h3>
             <p class="muted table-sub">
-              Dispara e-mails automáticos ao enviar rotinas, solicitar reabertura, liberar atraso e aprovar contas.
+              Dispara e-mails automáticos ao enviar blocos/rotinas, solicitar reabertura, liberar atraso e aprovar contas.
             </p>
           </div>
           <div class="toolbar">
@@ -466,19 +566,21 @@ export class AdminComponent implements OnInit {
   private prefs = inject(AppPreferencesService);
   private toast = inject(ToastService);
 
-  divisoes = ['Anos Iniciais', 'Anos Finais', 'Educação Especial', 'Educação Infantil', 'EJA', 'Geral'];
   opcoesDiaPrazo = [
-    { offset: -3, label: 'Sexta-feira da semana anterior' },
-    { offset: -2, label: 'Sábado da semana anterior' },
-    { offset: -1, label: 'Domingo da semana anterior' },
-    { offset: 0, label: 'Segunda-feira (início da semana)' },
-    { offset: 1, label: 'Terça-feira da semana' },
-    { offset: 2, label: 'Quarta-feira da semana' },
-    { offset: 3, label: 'Quinta-feira da semana' },
-    { offset: 4, label: 'Sexta-feira da semana' }
+    { offset: -5, label: 'Quarta (sem. anterior)' },
+    { offset: -4, label: 'Quinta (sem. anterior)' },
+    { offset: -3, label: 'Sexta (sem. anterior)' },
+    { offset: -2, label: 'Sábado (sem. anterior)' },
+    { offset: -1, label: 'Domingo (sem. anterior)' },
+    { offset: 0, label: 'Segunda-feira' },
+    { offset: 1, label: 'Terça-feira' },
+    { offset: 2, label: 'Quarta-feira' },
+    { offset: 3, label: 'Quinta-feira' },
+    { offset: 4, label: 'Sexta-feira' }
   ];
 
-  aba = signal<AdminTab>('USUARIOS');
+  aba = signal<AdminTab>('COORDENACOES');
+  coordenacoes = signal<CoordenacaoResponse[]>([]);
   usuarios = signal<UsuarioResponse[]>([]);
   escolas = signal<EscolaResponse[]>([]);
   solicitacoes = signal<SolicitacaoAcessoResponse[]>([]);
@@ -496,7 +598,16 @@ export class AdminComponent implements OnInit {
 
   pendentesCount = computed(() => this.solicitacoes().filter((s) => s.status === 'PENDENTE').length);
   supervisores = computed(() => this.usuarios().filter((u) => u.perfil === 'SUPERVISOR'));
+  potenciaisCoordenadores = computed(() => this.usuarios().filter((u) => u.perfil === 'SUPERVISOR' && u.ativo));
   escolasAtivas = computed(() => this.escolas().filter((e) => e.ativa));
+  coordenacoesAtivas = computed(() => this.coordenacoes().filter((c) => c.ativa));
+
+  coordForm = this.fb.nonNullable.group({
+    nome: ['', Validators.required],
+    coordenadorId: [''],
+    prazoInternoDiaOffset: [-1],
+    prazoInternoHora: ['18:00']
+  });
 
   escolaForm = this.fb.nonNullable.group({
     nome: ['', Validators.required],
@@ -509,7 +620,7 @@ export class AdminComponent implements OnInit {
     senha: ['', [Validators.required, Validators.minLength(6)]],
     perfil: ['SUPERVISOR' as Perfil, Validators.required],
     funcao: ['SUPERVISOR' as Funcao],
-    divisao: ['Anos Iniciais']
+    coordenacaoId: ['']
   });
 
   mailForm = this.fb.nonNullable.group({
@@ -530,9 +641,91 @@ export class AdminComponent implements OnInit {
   }
 
   carregarDados(): void {
+    this.adminService.listarCoordenacoes().subscribe((c) => this.coordenacoes.set(c));
     this.adminService.listarUsuarios().subscribe((u) => this.usuarios.set(u));
     this.adminService.listarEscolas().subscribe((e) => this.escolas.set(e));
     this.adminService.listarSolicitacoes().subscribe((s) => this.solicitacoes.set(s));
+  }
+
+  labelDiaOffset(offset: number): string {
+    return this.opcoesDiaPrazo.find((o) => o.offset === offset)?.label ?? `Offset ${offset}`;
+  }
+
+  criarCoordenacao(): void {
+    if (this.coordForm.invalid) return;
+    const v = this.coordForm.getRawValue();
+    this.adminService
+      .criarCoordenacao({
+        nome: v.nome,
+        coordenadorId: v.coordenadorId || null,
+        prazoInternoDiaOffset: Number(v.prazoInternoDiaOffset),
+        prazoInternoHora: v.prazoInternoHora || '18:00',
+        ativa: true
+      })
+      .subscribe({
+        next: () => {
+          this.coordForm.reset({ nome: '', coordenadorId: '', prazoInternoDiaOffset: -1, prazoInternoHora: '18:00' });
+          this.carregarDados();
+          this.toast.success('Coordenação cadastrada!');
+        },
+        error: (err) => this.toast.error(err.error?.message || 'Erro ao cadastrar coordenação.')
+      });
+  }
+
+  alterarCoordenadorDaCoord(c: CoordenacaoResponse, novoCoordenadorId: string): void {
+    this.adminService
+      .atualizarCoordenacao(c.id, {
+        nome: c.nome,
+        coordenadorId: novoCoordenadorId || null,
+        prazoInternoDiaOffset: c.prazoInternoDiaOffset,
+        prazoInternoHora: (c.prazoInternoHora || '18:00').slice(0, 5),
+        ativa: c.ativa
+      })
+      .subscribe({
+        next: () => {
+          this.carregarDados();
+          this.toast.success(`Coordenador de ${c.nome} atualizado.`);
+        },
+        error: (err) => this.toast.error(err.error?.message || 'Erro ao atualizar coordenador.')
+      });
+  }
+
+  renomearCoordenacao(c: CoordenacaoResponse): void {
+    const novoNome = prompt(`Novo nome para a coordenação "${c.nome}":`, c.nome);
+    if (!novoNome || !novoNome.trim() || novoNome.trim() === c.nome) return;
+    this.adminService
+      .atualizarCoordenacao(c.id, {
+        nome: novoNome.trim(),
+        coordenadorId: c.coordenadorId || null,
+        prazoInternoDiaOffset: c.prazoInternoDiaOffset,
+        prazoInternoHora: (c.prazoInternoHora || '18:00').slice(0, 5),
+        ativa: c.ativa
+      })
+      .subscribe({
+        next: () => {
+          this.carregarDados();
+          this.toast.success('Coordenação renomeada!');
+        },
+        error: (err) => this.toast.error(err.error?.message || 'Erro ao renomear coordenação.')
+      });
+  }
+
+  alternarStatusCoordenacao(c: CoordenacaoResponse): void {
+    this.adminService
+      .atualizarCoordenacao(c.id, {
+        nome: c.nome,
+        coordenadorId: c.coordenadorId || null,
+        prazoInternoDiaOffset: c.prazoInternoDiaOffset,
+        prazoInternoHora: (c.prazoInternoHora || '18:00').slice(0, 5),
+        ativa: !c.ativa
+      })
+      .subscribe({
+        next: () => {
+          this.carregarDados();
+          this.toast.info(`Coordenação ${!c.ativa ? 'ativada' : 'inativada'}.`);
+        },
+        error: (err) => this.toast.error(err.error?.message || 'Erro ao alterar status da coordenação.')
+      });
   }
 
   abrirAbaPrazo(): void {
@@ -556,7 +749,7 @@ export class AdminComponent implements OnInit {
       .subscribe({
         next: () => {
           this.salvandoPrazo.set(false);
-          this.toast.success('Prazo semanal e meta de visitas salvos!');
+          this.toast.success('Prazo oficial e meta de visitas salvos!');
         },
         error: (err) => {
           this.salvandoPrazo.set(false);
@@ -691,11 +884,11 @@ export class AdminComponent implements OnInit {
         senha: v.senha,
         perfil: v.perfil,
         funcao: v.perfil === 'SUPERVISOR' ? v.funcao : null,
-        divisao: v.perfil === 'SUPERVISOR' ? v.divisao : null
+        coordenacaoId: v.perfil === 'SUPERVISOR' && v.coordenacaoId ? v.coordenacaoId : null
       })
       .subscribe({
         next: () => {
-          this.usuarioForm.reset({ perfil: 'SUPERVISOR', funcao: 'SUPERVISOR', divisao: 'Anos Iniciais' });
+          this.usuarioForm.reset({ perfil: 'SUPERVISOR', funcao: 'SUPERVISOR', coordenacaoId: '' });
           this.carregarDados();
           this.toast.success('Usuário cadastrado!');
         },
@@ -703,21 +896,21 @@ export class AdminComponent implements OnInit {
       });
   }
 
-  alterarDivisaoUsuario(u: UsuarioResponse, novaDivisao: string): void {
+  alterarCoordenacaoUsuario(u: UsuarioResponse, novaCoordenacaoId: string): void {
     this.adminService
       .atualizarUsuario(u.id, {
         nome: u.nome,
         perfil: u.perfil,
         funcao: u.funcao ?? null,
-        divisao: novaDivisao || null,
+        coordenacaoId: novaCoordenacaoId || null,
         ativo: u.ativo
       })
       .subscribe({
-        next: (atualizado) => {
-          this.usuarios.update((list) => list.map((x) => (x.id === u.id ? atualizado : x)));
-          this.toast.success(`Divisão de ${u.nome} atualizada.`);
+        next: () => {
+          this.carregarDados();
+          this.toast.success(`Coordenação de ${u.nome} atualizada.`);
         },
-        error: (err) => this.toast.error(err.error?.message || 'Erro ao atualizar divisão.')
+        error: (err) => this.toast.error(err.error?.message || 'Erro ao atualizar coordenação.')
       });
   }
 
@@ -727,7 +920,7 @@ export class AdminComponent implements OnInit {
         nome: u.nome,
         perfil: u.perfil,
         funcao: u.funcao ?? null,
-        divisao: u.divisao ?? null,
+        coordenacaoId: u.coordenacaoId ?? null,
         ativo: !u.ativo
       })
       .subscribe(() => {

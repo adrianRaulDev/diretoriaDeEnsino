@@ -16,6 +16,8 @@ import com.sistema.rotinas.exception.PrazoExpiradoException;
 import com.sistema.rotinas.mapper.DomainMapper;
 import com.sistema.rotinas.repository.EscolaRepository;
 import com.sistema.rotinas.repository.RotinaSemanalRepository;
+import com.sistema.rotinas.repository.CoordenacaoRepository;
+import com.sistema.rotinas.repository.EnvioCoordenacaoRepository;
 import com.sistema.rotinas.repository.RotinaVersaoRepository;
 import com.sistema.rotinas.repository.UsuarioRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,6 +55,12 @@ class RotinaServiceTest {
 
     @Mock
     private RotinaVersaoRepository rotinaVersaoRepository;
+
+    @Mock
+    private EnvioCoordenacaoRepository envioCoordenacaoRepository;
+
+    @Mock
+    private CoordenacaoRepository coordenacaoRepository;
 
     @Mock
     private EscolaRepository escolaRepository;
@@ -245,7 +253,7 @@ class RotinaServiceTest {
 
         when(rotinaRepository.findByUsuarioIdAndStatusInOrderByDataInicioSemanaDesc(
             eq(supervisor.getId()),
-            eq(List.of(StatusRotina.ENTREGUE_NO_PRAZO, StatusRotina.ENTREGUE_FORA_DO_PRAZO))
+            eq(List.of(StatusRotina.ENTREGUE_NO_PRAZO, StatusRotina.ENTREGUE_FORA_DO_PRAZO, StatusRotina.ENVIADO_COORDENACAO))
         )).thenReturn(List.of(r2026, r2025));
 
         List<MeuHistoricoRotinaItemResponse> somente2026 = rotinaService.listarMeuHistorico(supervisor, 2026, null);

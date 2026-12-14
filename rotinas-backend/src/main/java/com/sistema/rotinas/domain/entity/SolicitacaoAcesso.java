@@ -42,6 +42,10 @@ public class SolicitacaoAcesso {
     @Column(name = "divisao_solicitada", length = 80)
     private String divisaoSolicitada;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "coordenacao_solicitada_id")
+    private Coordenacao coordenacaoSolicitada;
+
     @Column(columnDefinition = "TEXT")
     private String observacao;
 

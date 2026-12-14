@@ -14,6 +14,7 @@ public record MeuHistoricoRotinaItemResponse(
     StatusRotina status,
     String statusLabel,
     LocalDateTime dataEnvio,
+    LocalDateTime dataEnvioCoordenacao,
     boolean editada,
     int versaoAtual,
     LocalDateTime ultimaEdicaoEm,

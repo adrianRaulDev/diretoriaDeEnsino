@@ -44,6 +44,10 @@ public class Usuario implements UserDetails {
     @Column(length = 80)
     private String divisao;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "coordenacao_id")
+    private Coordenacao coordenacao;
+
     @Builder.Default
     @Column(nullable = false)
     private Boolean ativo = true;
@@ -61,9 +65,27 @@ public class Usuario implements UserDetails {
     )
     private Set<Escola> escolasVinculadas = new HashSet<>();
 
+    public boolean isCoordenador() {
+        return perfil == Perfil.SUPERVISOR && funcao == Funcao.COORDENADOR;
+    }
+
+    public boolean isGestorDiretoria() {
+        return perfil == Perfil.ADMIN || perfil == Perfil.DIRETOR_ENSINO;
+    }
+
+    public String getCoordenacaoNomeSeguro() {
+        if (coordenacao != null) return coordenacao.getNome();
+        return divisao;
+    }
+
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        return List.of(new SimpleGrantedAuthority("ROLE_" + perfil.name()));
+        List<GrantedAuthority> roles = new ArrayList<>();
+        roles.add(new SimpleGrantedAuthority("ROLE_" + perfil.name()));
+        if (isCoordenador()) {
+            roles.add(new SimpleGrantedAuthority("ROLE_COORDENADOR"));
+        }
+        return roles;
     }
 
     @Override

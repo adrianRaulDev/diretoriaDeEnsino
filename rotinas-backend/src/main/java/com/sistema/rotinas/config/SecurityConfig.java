@@ -45,7 +45,7 @@ public class SecurityConfig {
                 .requestMatchers(
                     "/api/auth/login",
                     "/api/auth/solicitar-acesso",
-                    "/api/public/ping",
+                    "/api/public/**",
                     "/v3/api-docs/**",
                     "/swagger-ui/**",
                     "/swagger-ui.html",
@@ -53,17 +53,21 @@ public class SecurityConfig {
                 ).permitAll()
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                .requestMatchers(HttpMethod.GET, "/api/relatorios/rotina/**")
-                    .hasAnyRole("ADMIN", "DIRETOR_ENSINO", "SUPERVISOR")
-                .requestMatchers("/api/dashboard/**", "/api/relatorios/**", "/api/configuracoes/**")
+                .requestMatchers("/api/configuracoes/**")
                     .hasAnyRole("ADMIN", "DIRETOR_ENSINO")
+                .requestMatchers(HttpMethod.GET, "/api/relatorios/rotina/**")
+                    .hasAnyRole("ADMIN", "DIRETOR_ENSINO", "COORDENADOR", "SUPERVISOR")
+                .requestMatchers("/api/dashboard/**", "/api/relatorios/**")
+                    .hasAnyRole("ADMIN", "DIRETOR_ENSINO", "COORDENADOR")
+                .requestMatchers("/api/coordenacoes/**")
+                    .hasAnyRole("ADMIN", "DIRETOR_ENSINO", "COORDENADOR")
                 .requestMatchers(HttpMethod.POST,
                     "/api/rotinas/*/liberar-atraso",
                     "/api/rotinas/*/aprovar-edicao",
                     "/api/rotinas/*/recusar-edicao"
                 ).hasAnyRole("ADMIN", "DIRETOR_ENSINO")
                 .requestMatchers("/api/rotinas/**")
-                    .hasAnyRole("ADMIN", "SUPERVISOR", "DIRETOR_ENSINO")
+                    .hasAnyRole("ADMIN", "SUPERVISOR", "DIRETOR_ENSINO", "COORDENADOR")
                 .requestMatchers("/api/notificacoes/**").authenticated()
                 .anyRequest().authenticated()
             )

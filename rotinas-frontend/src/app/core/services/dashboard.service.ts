@@ -16,13 +16,19 @@ export class DashboardService {
   private toast = inject(ToastService);
   private api = environment.apiUrl;
 
-  obterResumoSemanal(dataInicioSemana: string) {
-    const params = new HttpParams().set('dataInicioSemana', dataInicioSemana);
+  obterResumoSemanal(dataInicioSemana: string, coordenacaoId?: string | null) {
+    let params = new HttpParams().set('dataInicioSemana', dataInicioSemana);
+    if (coordenacaoId && coordenacaoId !== 'TODAS') {
+      params = params.set('coordenacaoId', coordenacaoId);
+    }
     return this.http.get<DashboardSemanalResponse>(`${this.api}/dashboard/semanal`, { params });
   }
 
-  obterVisitasMensais(mes: number, ano: number) {
-    const params = new HttpParams().set('mes', mes).set('ano', ano);
+  obterVisitasMensais(mes: number, ano: number, coordenacaoId?: string | null) {
+    let params = new HttpParams().set('mes', mes).set('ano', ano);
+    if (coordenacaoId && coordenacaoId !== 'TODAS') {
+      params = params.set('coordenacaoId', coordenacaoId);
+    }
     return this.http.get<VisitasEscolaMes[]>(`${this.api}/dashboard/visitas-mensais`, { params });
   }
 
@@ -74,11 +80,13 @@ export class DashboardService {
   baixarGeral(
     dataInicioSemana: string,
     formato: 'pdf' | 'excel',
-    opcoes?: { divisao?: string; incluirHistorico?: boolean }
+    opcoes?: { coordenacaoId?: string | null; divisao?: string; incluirHistorico?: boolean }
   ) {
     const ext = formato === 'pdf' ? 'pdf' : 'xlsx';
     let params = new HttpParams().set('dataInicioSemana', dataInicioSemana);
-    if (opcoes?.divisao && opcoes.divisao !== 'TODAS') {
+    if (opcoes?.coordenacaoId && opcoes.coordenacaoId !== 'TODAS') {
+      params = params.set('coordenacaoId', opcoes.coordenacaoId);
+    } else if (opcoes?.divisao && opcoes.divisao !== 'TODAS') {
       params = params.set('divisao', opcoes.divisao);
     }
     if (opcoes?.incluirHistorico) {
@@ -108,7 +116,9 @@ export class DashboardService {
       if (filtro.dataInicio) params = params.set('dataInicio', filtro.dataInicio);
       if (filtro.dataFim) params = params.set('dataFim', filtro.dataFim);
     }
-    if (filtro.divisao && filtro.divisao !== 'TODAS') {
+    if (filtro.coordenacaoId && filtro.coordenacaoId !== 'TODAS') {
+      params = params.set('coordenacaoId', filtro.coordenacaoId);
+    } else if (filtro.divisao && filtro.divisao !== 'TODAS') {
       params = params.set('divisao', filtro.divisao);
     }
     if (filtro.status) {

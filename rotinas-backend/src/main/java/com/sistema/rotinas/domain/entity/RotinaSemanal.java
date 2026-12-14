@@ -40,6 +40,16 @@ public class RotinaSemanal {
     @Column(name = "prazo_limite", nullable = false)
     private LocalDateTime prazoLimite;
 
+    @Column(name = "prazo_interno_limite")
+    private LocalDateTime prazoInternoLimite;
+
+    @Builder.Default
+    @Column(name = "atraso_prazo_interno", nullable = false)
+    private Boolean atrasoPrazoInterno = false;
+
+    @Column(name = "data_envio_coordenacao")
+    private LocalDateTime dataEnvioCoordenacao;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private StatusRotina status;

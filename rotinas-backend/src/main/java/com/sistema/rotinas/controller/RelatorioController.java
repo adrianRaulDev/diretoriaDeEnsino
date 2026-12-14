@@ -28,7 +28,7 @@ public class RelatorioController {
     private final RelatorioService relatorioService;
 
     @GetMapping("/rotina/{rotinaId}/pdf")
-    @PreAuthorize("hasAnyRole('ADMIN', 'DIRETOR_ENSINO', 'SUPERVISOR')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'DIRETOR_ENSINO', 'COORDENADOR', 'SUPERVISOR')")
     public ResponseEntity<byte[]> baixarRelatorioIndividualPdf(
         @PathVariable UUID rotinaId,
         @RequestParam(defaultValue = "false") boolean incluirHistorico,
@@ -39,7 +39,7 @@ public class RelatorioController {
     }
 
     @GetMapping("/rotina/{rotinaId}/excel")
-    @PreAuthorize("hasAnyRole('ADMIN', 'DIRETOR_ENSINO', 'SUPERVISOR')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'DIRETOR_ENSINO', 'COORDENADOR', 'SUPERVISOR')")
     public ResponseEntity<byte[]> baixarRelatorioIndividualExcel(
         @PathVariable UUID rotinaId,
         @RequestParam(defaultValue = "false") boolean incluirHistorico,
@@ -50,9 +50,10 @@ public class RelatorioController {
     }
 
     @GetMapping("/geral/pdf")
-    @PreAuthorize("hasAnyRole('ADMIN', 'DIRETOR_ENSINO')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'DIRETOR_ENSINO', 'COORDENADOR')")
     public ResponseEntity<byte[]> baixarRelatorioGeralPdf(
         @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataInicioSemana,
+        @RequestParam(required = false) UUID coordenacaoId,
         @RequestParam(required = false) String divisao,
         @RequestParam(required = false) StatusRotina status,
         @RequestParam(defaultValue = "false") boolean apenasEditadas,
@@ -61,15 +62,16 @@ public class RelatorioController {
     ) {
         var arq = relatorioService.gerarConsolidadoPeriodo(
             TipoPeriodoRelatorio.SEMANAL, null, null, dataInicioSemana, null,
-            divisao, status, apenasEditadas, null, incluirHistorico, "pdf", solicitante
+            coordenacaoId, divisao, status, apenasEditadas, null, incluirHistorico, "pdf", solicitante
         );
         return fileResponse(arq.bytes(), MediaType.APPLICATION_PDF, arq.filename());
     }
 
     @GetMapping("/geral/excel")
-    @PreAuthorize("hasAnyRole('ADMIN', 'DIRETOR_ENSINO')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'DIRETOR_ENSINO', 'COORDENADOR')")
     public ResponseEntity<byte[]> baixarRelatorioGeralExcel(
         @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataInicioSemana,
+        @RequestParam(required = false) UUID coordenacaoId,
         @RequestParam(required = false) String divisao,
         @RequestParam(required = false) StatusRotina status,
         @RequestParam(defaultValue = "false") boolean apenasEditadas,
@@ -78,39 +80,41 @@ public class RelatorioController {
     ) {
         var arq = relatorioService.gerarConsolidadoPeriodo(
             TipoPeriodoRelatorio.SEMANAL, null, null, dataInicioSemana, null,
-            divisao, status, apenasEditadas, null, incluirHistorico, "excel", solicitante
+            coordenacaoId, divisao, status, apenasEditadas, null, incluirHistorico, "excel", solicitante
         );
         return fileResponse(arq.bytes(), XLSX_MEDIA_TYPE, arq.filename());
     }
 
-    // ---- Novos endpoints flexíveis por período (Semanal, Mensal, Bimestre, Trimestre, Semestre, Anual, Personalizado) ----
-
     @GetMapping("/periodo/resumo")
-    @PreAuthorize("hasAnyRole('ADMIN', 'DIRETOR_ENSINO')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'DIRETOR_ENSINO', 'COORDENADOR')")
     public ResponseEntity<RelatorioPeriodoResumoResponse> obterResumoPeriodo(
         @RequestParam(defaultValue = "SEMANAL") TipoPeriodoRelatorio tipoPeriodo,
         @RequestParam(required = false) Integer ano,
         @RequestParam(required = false) Integer numeroPeriodo,
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataInicio,
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataFim,
+        @RequestParam(required = false) UUID coordenacaoId,
         @RequestParam(required = false) String divisao,
         @RequestParam(required = false) StatusRotina status,
         @RequestParam(defaultValue = "false") boolean apenasEditadas,
-        @RequestParam(required = false) UUID usuarioId
+        @RequestParam(required = false) UUID usuarioId,
+        @AuthenticationPrincipal Usuario solicitante
     ) {
         return ResponseEntity.ok(relatorioService.obterResumoPeriodo(
-            tipoPeriodo, ano, numeroPeriodo, dataInicio, dataFim, divisao, status, apenasEditadas, usuarioId
+            tipoPeriodo, ano, numeroPeriodo, dataInicio, dataFim,
+            coordenacaoId, divisao, status, apenasEditadas, usuarioId, solicitante
         ));
     }
 
     @GetMapping("/periodo/pdf")
-    @PreAuthorize("hasAnyRole('ADMIN', 'DIRETOR_ENSINO')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'DIRETOR_ENSINO', 'COORDENADOR')")
     public ResponseEntity<byte[]> baixarPeriodoPdf(
         @RequestParam(defaultValue = "SEMANAL") TipoPeriodoRelatorio tipoPeriodo,
         @RequestParam(required = false) Integer ano,
         @RequestParam(required = false) Integer numeroPeriodo,
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataInicio,
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataFim,
+        @RequestParam(required = false) UUID coordenacaoId,
         @RequestParam(required = false) String divisao,
         @RequestParam(required = false) StatusRotina status,
         @RequestParam(defaultValue = "false") boolean apenasEditadas,
@@ -120,19 +124,20 @@ public class RelatorioController {
     ) {
         var arq = relatorioService.gerarConsolidadoPeriodo(
             tipoPeriodo, ano, numeroPeriodo, dataInicio, dataFim,
-            divisao, status, apenasEditadas, usuarioId, incluirHistorico, "pdf", solicitante
+            coordenacaoId, divisao, status, apenasEditadas, usuarioId, incluirHistorico, "pdf", solicitante
         );
         return fileResponse(arq.bytes(), MediaType.APPLICATION_PDF, arq.filename());
     }
 
     @GetMapping("/periodo/excel")
-    @PreAuthorize("hasAnyRole('ADMIN', 'DIRETOR_ENSINO')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'DIRETOR_ENSINO', 'COORDENADOR')")
     public ResponseEntity<byte[]> baixarPeriodoExcel(
         @RequestParam(defaultValue = "SEMANAL") TipoPeriodoRelatorio tipoPeriodo,
         @RequestParam(required = false) Integer ano,
         @RequestParam(required = false) Integer numeroPeriodo,
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataInicio,
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataFim,
+        @RequestParam(required = false) UUID coordenacaoId,
         @RequestParam(required = false) String divisao,
         @RequestParam(required = false) StatusRotina status,
         @RequestParam(defaultValue = "false") boolean apenasEditadas,
@@ -142,7 +147,7 @@ public class RelatorioController {
     ) {
         var arq = relatorioService.gerarConsolidadoPeriodo(
             tipoPeriodo, ano, numeroPeriodo, dataInicio, dataFim,
-            divisao, status, apenasEditadas, usuarioId, incluirHistorico, "excel", solicitante
+            coordenacaoId, divisao, status, apenasEditadas, usuarioId, incluirHistorico, "excel", solicitante
         );
         return fileResponse(arq.bytes(), XLSX_MEDIA_TYPE, arq.filename());
     }

@@ -99,7 +99,7 @@ import { formatarDataBr, somarDias } from '../../core/utils/date.util';
       <!-- Barra de Filtros -->
       <section class="card">
         <div class="report-filter-bar">
-          <div class="field" class="filter-field">
+          <div class="field filter-field">
             <label>Ano</label>
             <select [ngModel]="filtroAno()" (ngModelChange)="filtroAno.set($event)">
               <option value="TODOS">Todos os anos</option>
@@ -109,12 +109,13 @@ import { formatarDataBr, somarDias } from '../../core/utils/date.util';
             </select>
           </div>
 
-          <div class="field" class="filter-field">
+          <div class="field filter-field">
             <label>Status</label>
             <select [ngModel]="filtroStatus()" (ngModelChange)="filtroStatus.set($event)">
               <option value="TODOS">Todos os status</option>
               <option value="ENTREGUE_NO_PRAZO">Entregue no Prazo</option>
               <option value="ENTREGUE_FORA_DO_PRAZO">Fora do Prazo (Com Atraso)</option>
+              <option value="ENVIADO_COORDENACAO">Na Coordenação (Editável)</option>
             </select>
           </div>
 
@@ -194,7 +195,7 @@ import { formatarDataBr, somarDias } from '../../core/utils/date.util';
                         }
                       </div>
                     </td>
-                    <td class="tabular" data-label="Data de Envio">{{ item.dataEnvio ? (item.dataEnvio | date:'dd/MM/yyyy HH:mm') : '—' }}</td>
+                    <td class="tabular" data-label="Data de Envio">{{ item.dataEnvio ? (item.dataEnvio | date:'dd/MM/yyyy HH:mm') : (item.dataEnvioCoordenacao ? (item.dataEnvioCoordenacao | date:'dd/MM/yyyy HH:mm') + ' (coord.)' : '—') }}</td>
                     <td class="tabular" data-label="Visitas">
                       <span><strong>{{ item.totalVisitasCampo }}</strong><small class="muted"> / {{ item.totalTurnos }}t</small></span>
                     </td>
@@ -459,7 +460,9 @@ export class MeuHistoricoComponent implements OnInit {
       lista.push({ id: 'anexo-pdf', label: 'Visualizar Anexo PDF', dividerBefore: !item.editada });
     }
 
-    if (item.statusEdicao === 'LIBERADA') {
+    if (item.status === 'ENVIADO_COORDENACAO') {
+      lista.push({ id: 'editar-agora', label: 'Editar Livremente (Bloco Aberto)', tone: 'primary', dividerBefore: true });
+    } else if (item.statusEdicao === 'LIBERADA') {
       lista.push({ id: 'editar-agora', label: 'Editar Rotina Agora', tone: 'warning', dividerBefore: true });
     } else if (item.statusEdicao === 'NENHUMA' || item.statusEdicao === 'RECUSADA') {
       lista.push({ id: 'solicitar-edicao', label: 'Solicitar Edição', dividerBefore: true });
@@ -546,8 +549,8 @@ export class MeuHistoricoComponent implements OnInit {
   }
 
   labelStatus(status: StatusRotina): string {
-    return status === 'ENTREGUE_FORA_DO_PRAZO'
-      ? 'Entregue Fora do Prazo (Com Atraso)'
-      : 'Entregue no Prazo';
+    if (status === 'ENVIADO_COORDENACAO') return 'Na Coordenação (Editável)';
+    if (status === 'ENTREGUE_FORA_DO_PRAZO') return 'Entregue Fora do Prazo (Com Atraso)';
+    return 'Entregue no Prazo';
   }
 }

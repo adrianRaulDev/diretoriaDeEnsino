@@ -2,17 +2,17 @@ package com.sistema.rotinas.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sistema.rotinas.domain.entity.Coordenacao;
 import com.sistema.rotinas.domain.entity.ItemRota;
 import com.sistema.rotinas.domain.entity.RotinaSemanal;
 import com.sistema.rotinas.domain.entity.RotinaVersao;
 import com.sistema.rotinas.domain.entity.Usuario;
 import com.sistema.rotinas.domain.enums.*;
-import com.sistema.rotinas.dto.relatorio.RelatorioContexto;
-import com.sistema.rotinas.dto.relatorio.RelatorioPeriodoResumoResponse;
-import com.sistema.rotinas.dto.relatorio.RelatorioRotinaItemDto;
+import com.sistema.rotinas.dto.relatorio.*;
 import com.sistema.rotinas.dto.rotina.AlteracaoCampoDto;
 import com.sistema.rotinas.dto.rotina.ItemRotaResponse;
 import com.sistema.rotinas.dto.rotina.RotinaVersaoResponse;
+import com.sistema.rotinas.repository.CoordenacaoRepository;
 import com.sistema.rotinas.repository.RotinaSemanalRepository;
 import com.sistema.rotinas.repository.RotinaVersaoRepository;
 import com.sistema.rotinas.util.PeriodoRelatorioCalculator;
@@ -39,6 +39,7 @@ public class RelatorioService {
 
     private final RotinaSemanalRepository rotinaRepo;
     private final RotinaVersaoRepository versaoRepo;
+    private final CoordenacaoRepository coordenacaoRepo;
     private final RelatorioPdfService pdfService;
     private final RelatorioExcelService excelService;
     private final ObjectMapper objectMapper;
@@ -55,10 +56,7 @@ public class RelatorioService {
         RotinaSemanal rotina = rotinaRepo.findDetailedById(rotinaId)
             .orElseThrow(() -> new EntityNotFoundException("Rotina não encontrada."));
 
-        if (solicitante.getPerfil() == Perfil.SUPERVISOR
-            && !rotina.getUsuario().getId().equals(solicitante.getId())) {
-            throw new AccessDeniedException("Você só pode baixar relatórios das suas próprias rotinas.");
-        }
+        validarAcessoIndividual(rotina, solicitante);
 
         String periodo = "Semana de " + rotina.getDataInicioSemana().format(DATE_BR)
             + " a " + rotina.getDataInicioSemana().plusDays(4).format(DATE_BR);
@@ -92,21 +90,30 @@ public class RelatorioService {
         Integer numeroPeriodo,
         LocalDate dataInicio,
         LocalDate dataFim,
+        UUID coordenacaoId,
         String divisao,
         StatusRotina status,
         boolean apenasEditadas,
-        UUID usuarioId
+        UUID usuarioId,
+        Usuario solicitante
     ) {
         var intervalo = PeriodoRelatorioCalculator.calcular(tipoPeriodo, ano, numeroPeriodo, dataInicio, dataFim);
-        List<RotinaSemanal> basePeriodo = buscarNoIntervalo(intervalo.inicio(), intervalo.fimInclusivo());
-        List<String> divisoesDisponiveis = basePeriodo.stream()
-            .map(r -> r.getUsuario().getDivisao())
-            .filter(d -> d != null && !d.isBlank())
-            .distinct()
-            .sorted()
-            .toList();
+        UUID coordEfetiva = resolverEscopoCoordenacao(coordenacaoId, solicitante);
 
-        List<RotinaSemanal> filtradas = aplicarFiltros(basePeriodo, divisao, status, apenasEditadas, usuarioId);
+        List<CoordenacaoOpcaoDto> opcoesCoord = solicitante.isCoordenador()
+            ? (coordEfetiva != null
+                ? coordenacaoRepo.findById(coordEfetiva).map(c -> List.of(new CoordenacaoOpcaoDto(c.getId(), c.getNome()))).orElse(List.of())
+                : List.of())
+            : coordenacaoRepo.findAtivasWithCoordenador().stream()
+                .map(c -> new CoordenacaoOpcaoDto(c.getId(), c.getNome()))
+                .toList();
+
+        List<RotinaSemanal> basePeriodo = (solicitante.isCoordenador() && coordEfetiva == null)
+            ? List.of()
+            : buscarNoIntervalo(intervalo.inicio(), intervalo.fimInclusivo());
+
+        List<String> divisoesDisponiveis = opcoesCoord.stream().map(CoordenacaoOpcaoDto::nome).toList();
+        List<RotinaSemanal> filtradas = aplicarFiltros(basePeriodo, coordEfetiva, divisao, status, apenasEditadas, usuarioId);
 
         long noPrazo = filtradas.stream().filter(r -> r.getStatus() == StatusRotina.ENTREGUE_NO_PRAZO).count();
         long foraPrazo = filtradas.stream().filter(r -> r.getStatus() == StatusRotina.ENTREGUE_FORA_DO_PRAZO).count();
@@ -119,29 +126,37 @@ public class RelatorioService {
             porAcao.put(a.name(), itens.stream().filter(i -> i.getAcao() == a).count());
         }
 
-        Map<String, Long> porDivisao = filtradas.stream().collect(Collectors.groupingBy(
-            r -> r.getUsuario().getDivisao() != null && !r.getUsuario().getDivisao().isBlank()
-                ? r.getUsuario().getDivisao() : "Sem Divisão",
+        Map<String, Long> porCoord = filtradas.stream().collect(Collectors.groupingBy(
+            r -> {
+                String cn = r.getUsuario().getCoordenacaoNomeSeguro();
+                return cn != null && !cn.isBlank() ? cn : "Sem Coordenação";
+            },
             TreeMap::new,
             Collectors.counting()
         ));
 
-        List<RelatorioRotinaItemDto> dtos = filtradas.stream().map(r -> new RelatorioRotinaItemDto(
-            r.getId(),
-            r.getUsuario().getId(),
-            r.getUsuario().getNome(),
-            r.getUsuario().getFuncao() != null ? r.getUsuario().getFuncao().name() : null,
-            r.getUsuario().getDivisao(),
-            r.getDataInicioSemana(),
-            r.getStatus(),
-            r.getStatus().getLabel(),
-            r.getDataEnvio(),
-            Boolean.TRUE.equals(r.getEditada()),
-            r.getVersaoAtual() != null ? r.getVersaoAtual() : 1,
-            r.getItens().stream().filter(i -> i.getDeslocamento() == Deslocamento.APLICA).count(),
-            r.getJustificativaPdfNome() != null && !r.getJustificativaPdfNome().isBlank(),
-            r.getJustificativaPdfNome()
-        )).toList();
+        List<RelatorioRotinaItemDto> dtos = filtradas.stream().map(r -> {
+            UUID cid = r.getUsuario().getCoordenacao() != null ? r.getUsuario().getCoordenacao().getId() : null;
+            String cname = r.getUsuario().getCoordenacaoNomeSeguro();
+            return new RelatorioRotinaItemDto(
+                r.getId(),
+                r.getUsuario().getId(),
+                r.getUsuario().getNome(),
+                r.getUsuario().getFuncao() != null ? r.getUsuario().getFuncao().name() : null,
+                cid,
+                cname,
+                cname,
+                r.getDataInicioSemana(),
+                r.getStatus(),
+                r.getStatus().getLabel(),
+                r.getDataEnvio(),
+                Boolean.TRUE.equals(r.getEditada()),
+                r.getVersaoAtual() != null ? r.getVersaoAtual() : 1,
+                r.getItens().stream().filter(i -> i.getDeslocamento() == Deslocamento.APLICA).count(),
+                r.getJustificativaPdfNome() != null && !r.getJustificativaPdfNome().isBlank(),
+                r.getJustificativaPdfNome()
+            );
+        }).toList();
 
         return new RelatorioPeriodoResumoResponse(
             intervalo.descricao(),
@@ -154,8 +169,9 @@ public class RelatorioService {
             itens.size(),
             visitas,
             porAcao,
-            porDivisao,
+            porCoord,
             divisoesDisponiveis,
+            opcoesCoord,
             dtos
         );
     }
@@ -167,6 +183,7 @@ public class RelatorioService {
         Integer numeroPeriodo,
         LocalDate dataInicio,
         LocalDate dataFim,
+        UUID coordenacaoId,
         String divisao,
         StatusRotina status,
         boolean apenasEditadas,
@@ -176,34 +193,69 @@ public class RelatorioService {
         Usuario solicitante
     ) {
         var intervalo = PeriodoRelatorioCalculator.calcular(tipoPeriodo, ano, numeroPeriodo, dataInicio, dataFim);
-        List<RotinaSemanal> rotinas = aplicarFiltros(
-            buscarNoIntervalo(intervalo.inicio(), intervalo.fimInclusivo()),
-            divisao,
-            status,
-            apenasEditadas,
-            usuarioId
-        );
+        UUID coordEfetiva = resolverEscopoCoordenacao(coordenacaoId, solicitante);
+
+        List<RotinaSemanal> rotinas = (solicitante.isCoordenador() && coordEfetiva == null)
+            ? List.of()
+            : aplicarFiltros(
+                buscarNoIntervalo(intervalo.inicio(), intervalo.fimInclusivo()),
+                coordEfetiva,
+                divisao,
+                status,
+                apenasEditadas,
+                usuarioId
+            );
+
+        String nomeCoord = coordEfetiva != null
+            ? coordenacaoRepo.findById(coordEfetiva).map(Coordenacao::getNome).orElse(divisao)
+            : divisao;
 
         Map<UUID, List<RotinaVersaoResponse>> historico = incluirHistorico
             ? carregarHistorico(rotinas)
             : Map.of();
 
         RelatorioContexto ctx = new RelatorioContexto(
-            "Relatório Consolidado de Rotinas Semanais",
+            nomeCoord != null && !nomeCoord.isBlank() && !"TODAS".equalsIgnoreCase(nomeCoord)
+                ? "Relatório da Coordenação — " + nomeCoord
+                : "Relatório Consolidado de Rotinas Semanais",
             intervalo.descricao(),
-            descreverFiltros(divisao, status, apenasEditadas, incluirHistorico),
+            descreverFiltros(nomeCoord, status, apenasEditadas, incluirHistorico),
             solicitante.getNome(),
             incluirHistorico,
             false,
             historico
         );
 
+        String slugCoord = (nomeCoord != null && !nomeCoord.isBlank() && !"TODAS".equalsIgnoreCase(nomeCoord))
+            ? "-" + sanitizarSlug(nomeCoord)
+            : "";
+
         if ("excel".equalsIgnoreCase(formato)) {
             byte[] xlsx = excelService.gerarRelatorioExecutivo(rotinas, ctx);
-            return new ArquivoRelatorio("relatorio-rotinas-" + intervalo.slugArquivo() + ".xlsx", xlsx);
+            return new ArquivoRelatorio("relatorio-rotinas" + slugCoord + "-" + intervalo.slugArquivo() + ".xlsx", xlsx);
         }
         byte[] pdf = pdfService.gerarRelatorioCompleto(rotinas, ctx);
-        return new ArquivoRelatorio("relatorio-rotinas-" + intervalo.slugArquivo() + ".pdf", pdf);
+        return new ArquivoRelatorio("relatorio-rotinas" + slugCoord + "-" + intervalo.slugArquivo() + ".pdf", pdf);
+    }
+
+    private void validarAcessoIndividual(RotinaSemanal rotina, Usuario solicitante) {
+        if (solicitante.isGestorDiretoria()) return;
+        if (rotina.getUsuario().getId().equals(solicitante.getId())) return;
+        if (solicitante.isCoordenador()
+            && solicitante.getCoordenacao() != null
+            && rotina.getUsuario().getCoordenacao() != null
+            && solicitante.getCoordenacao().getId().equals(rotina.getUsuario().getCoordenacao().getId())) {
+            return;
+        }
+        throw new AccessDeniedException("Você não tem permissão para baixar o relatório desta rotina.");
+    }
+
+    private UUID resolverEscopoCoordenacao(UUID solicitado, Usuario user) {
+        if (user.isCoordenador()) {
+            if (user.getCoordenacao() != null) return user.getCoordenacao().getId();
+            return coordenacaoRepo.findByCoordenadorId(user.getId()).map(Coordenacao::getId).orElse(null);
+        }
+        return solicitado;
     }
 
     private List<RotinaSemanal> buscarNoIntervalo(LocalDate inicio, LocalDate fim) {
@@ -214,14 +266,17 @@ public class RelatorioService {
 
     private List<RotinaSemanal> aplicarFiltros(
         List<RotinaSemanal> rotinas,
+        UUID coordenacaoId,
         String divisao,
         StatusRotina status,
         boolean apenasEditadas,
         UUID usuarioId
     ) {
         return rotinas.stream()
-            .filter(r -> divisao == null || divisao.isBlank() || "TODAS".equalsIgnoreCase(divisao)
-                || divisao.equalsIgnoreCase(r.getUsuario().getDivisao()))
+            .filter(r -> coordenacaoId == null
+                || (r.getUsuario().getCoordenacao() != null && coordenacaoId.equals(r.getUsuario().getCoordenacao().getId())))
+            .filter(r -> coordenacaoId != null || divisao == null || divisao.isBlank() || "TODAS".equalsIgnoreCase(divisao)
+                || divisao.equalsIgnoreCase(r.getUsuario().getCoordenacaoNomeSeguro()))
             .filter(r -> status == null || r.getStatus() == status)
             .filter(r -> !apenasEditadas || Boolean.TRUE.equals(r.getEditada()))
             .filter(r -> usuarioId == null || r.getUsuario().getId().equals(usuarioId))
@@ -252,10 +307,10 @@ public class RelatorioService {
         return mapa;
     }
 
-    private String descreverFiltros(String divisao, StatusRotina status, boolean apenasEditadas, boolean incluirHistorico) {
+    private String descreverFiltros(String coordNome, StatusRotina status, boolean apenasEditadas, boolean incluirHistorico) {
         List<String> partes = new ArrayList<>();
-        partes.add(divisao != null && !divisao.isBlank() && !"TODAS".equalsIgnoreCase(divisao)
-            ? "Divisão: " + divisao : "Divisão: Todas");
+        partes.add(coordNome != null && !coordNome.isBlank() && !"TODAS".equalsIgnoreCase(coordNome)
+            ? "Coordenação: " + coordNome : "Coordenação: Todas");
         if (status != null) partes.add("Status: " + status.getLabel());
         if (apenasEditadas) partes.add("Somente Editadas");
         if (incluirHistorico) partes.add("Com Histórico");

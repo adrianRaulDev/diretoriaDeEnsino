@@ -13,6 +13,8 @@ public record SolicitacaoAcessoResponse(
     String email,
     Perfil perfilSolicitado,
     Funcao funcaoSolicitada,
+    UUID coordenacaoSolicitadaId,
+    String coordenacaoSolicitadaNome,
     String divisaoSolicitada,
     String observacao,
     StatusSolicitacao status,

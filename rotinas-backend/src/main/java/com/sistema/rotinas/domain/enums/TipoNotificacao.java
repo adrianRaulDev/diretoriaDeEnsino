@@ -2,6 +2,8 @@ package com.sistema.rotinas.domain.enums;
 
 public enum TipoNotificacao {
     ROTINA_ENVIADA,
+    ROTINA_ENVIADA_COORDENACAO,
+    BLOCO_COORDENACAO_ENVIADO,
     SOLICITACAO_REABERTURA,
     REABERTURA_LIBERADA,
     SOLICITACAO_EDICAO,

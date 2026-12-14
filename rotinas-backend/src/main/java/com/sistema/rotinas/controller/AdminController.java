@@ -3,6 +3,7 @@ package com.sistema.rotinas.controller;
 import com.sistema.rotinas.domain.entity.Usuario;
 import com.sistema.rotinas.dto.admin.*;
 import com.sistema.rotinas.service.AdminService;
+import com.sistema.rotinas.service.CoordenacaoService;
 import com.sistema.rotinas.service.EmailService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -24,7 +25,26 @@ import java.util.UUID;
 public class AdminController {
 
     private final AdminService adminService;
+    private final CoordenacaoService coordenacaoService;
     private final EmailService emailService;
+
+    @GetMapping("/coordenacoes")
+    public ResponseEntity<List<CoordenacaoResponse>> listarCoordenacoes() {
+        return ResponseEntity.ok(coordenacaoService.listarTodas());
+    }
+
+    @PostMapping("/coordenacoes")
+    public ResponseEntity<CoordenacaoResponse> criarCoordenacao(@RequestBody @Valid CoordenacaoRequest req) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(coordenacaoService.criar(req));
+    }
+
+    @PutMapping("/coordenacoes/{coordenacaoId}")
+    public ResponseEntity<CoordenacaoResponse> atualizarCoordenacao(
+        @PathVariable UUID coordenacaoId,
+        @RequestBody @Valid CoordenacaoRequest req
+    ) {
+        return ResponseEntity.ok(coordenacaoService.atualizar(coordenacaoId, req));
+    }
 
     @GetMapping("/usuarios")
     public ResponseEntity<List<UsuarioResponse>> listarUsuarios() {

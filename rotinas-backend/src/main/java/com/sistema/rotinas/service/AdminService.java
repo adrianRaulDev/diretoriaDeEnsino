@@ -1,14 +1,17 @@
 package com.sistema.rotinas.service;
 
+import com.sistema.rotinas.domain.entity.Coordenacao;
 import com.sistema.rotinas.domain.entity.Escola;
 import com.sistema.rotinas.domain.entity.SolicitacaoAcesso;
 import com.sistema.rotinas.domain.entity.Usuario;
+import com.sistema.rotinas.domain.enums.Funcao;
 import com.sistema.rotinas.domain.enums.Perfil;
 import com.sistema.rotinas.domain.enums.StatusSolicitacao;
 import com.sistema.rotinas.dto.admin.*;
 import com.sistema.rotinas.dto.auth.SolicitacaoAcessoRequest;
 import com.sistema.rotinas.exception.BusinessException;
 import com.sistema.rotinas.mapper.DomainMapper;
+import com.sistema.rotinas.repository.CoordenacaoRepository;
 import com.sistema.rotinas.repository.EscolaRepository;
 import com.sistema.rotinas.repository.SolicitacaoAcessoRepository;
 import com.sistema.rotinas.repository.UsuarioRepository;
@@ -33,6 +36,7 @@ public class AdminService {
 
     private final UsuarioRepository usuarioRepository;
     private final EscolaRepository escolaRepository;
+    private final CoordenacaoRepository coordenacaoRepository;
     private final SolicitacaoAcessoRepository solicitacaoRepository;
     private final PasswordEncoder passwordEncoder;
     private final EmailService emailService;
@@ -57,6 +61,10 @@ public class AdminService {
             throw new BusinessException("Informe a função (COORDENADOR ou SUPERVISOR) para este perfil.");
         }
 
+        Coordenacao coord = req.perfil() == Perfil.SUPERVISOR
+            ? resolverCoordenacao(req.coordenacaoId(), req.divisao())
+            : null;
+
         Set<Escola> escolas = new HashSet<>();
         if (req.escolasIds() != null && !req.escolasIds().isEmpty()) {
             escolas.addAll(escolaRepository.findAllById(req.escolasIds()));
@@ -68,12 +76,19 @@ public class AdminService {
             .senhaHash(passwordEncoder.encode(req.senha()))
             .perfil(req.perfil())
             .funcao(req.perfil() == Perfil.SUPERVISOR ? req.funcao() : null)
-            .divisao(req.divisao() != null && !req.divisao().isBlank() ? req.divisao().trim() : null)
+            .coordenacao(coord)
+            .divisao(coord != null ? coord.getNome() : null)
             .ativo(true)
             .escolasVinculadas(escolas)
             .build();
 
-        return mapper.toUsuarioResponse(usuarioRepository.save(novo));
+        Usuario salvo = usuarioRepository.save(novo);
+        if (coord != null && salvo.getFuncao() == Funcao.COORDENADOR && coord.getCoordenador() == null) {
+            coord.setCoordenador(salvo);
+            coordenacaoRepository.save(coord);
+        }
+
+        return mapper.toUsuarioResponse(salvo);
     }
 
     @Transactional
@@ -85,13 +100,24 @@ public class AdminService {
             throw new BusinessException("Informe a função (COORDENADOR ou SUPERVISOR) para este perfil.");
         }
 
+        Coordenacao coord = req.perfil() == Perfil.SUPERVISOR
+            ? resolverCoordenacao(req.coordenacaoId(), req.divisao())
+            : null;
+
         usuario.setNome(req.nome().trim());
         usuario.setPerfil(req.perfil());
         usuario.setFuncao(req.perfil() == Perfil.SUPERVISOR ? req.funcao() : null);
-        usuario.setDivisao(req.divisao() != null && !req.divisao().isBlank() ? req.divisao().trim() : null);
+        usuario.setCoordenacao(coord);
+        usuario.setDivisao(coord != null ? coord.getNome() : null);
         usuario.setAtivo(req.ativo());
 
-        return mapper.toUsuarioResponse(usuarioRepository.save(usuario));
+        Usuario salvo = usuarioRepository.save(usuario);
+        if (coord != null && salvo.getFuncao() == Funcao.COORDENADOR && coord.getCoordenador() == null) {
+            coord.setCoordenador(salvo);
+            coordenacaoRepository.save(coord);
+        }
+
+        return mapper.toUsuarioResponse(salvo);
     }
 
     @Transactional
@@ -165,13 +191,18 @@ public class AdminService {
             throw new BusinessException("Já existe uma solicitação pendente para este e-mail.");
         }
 
+        Coordenacao coord = req.perfilSolicitado() == Perfil.SUPERVISOR
+            ? resolverCoordenacao(req.coordenacaoId(), req.divisaoSolicitada())
+            : null;
+
         SolicitacaoAcesso sol = SolicitacaoAcesso.builder()
             .nome(req.nome().trim())
             .email(email)
             .senhaHash(passwordEncoder.encode(req.senha()))
             .perfilSolicitado(req.perfilSolicitado())
             .funcaoSolicitada(req.perfilSolicitado() == Perfil.SUPERVISOR ? req.funcaoSolicitada() : null)
-            .divisaoSolicitada(req.divisaoSolicitada() != null && !req.divisaoSolicitada().isBlank() ? req.divisaoSolicitada().trim() : null)
+            .coordenacaoSolicitada(coord)
+            .divisaoSolicitada(coord != null ? coord.getNome() : null)
             .observacao(req.observacao() != null ? req.observacao().trim() : null)
             .status(StatusSolicitacao.PENDENTE)
             .criadoEm(LocalDateTime.now(ZONE_BR))
@@ -204,18 +235,28 @@ public class AdminService {
             escolas.addAll(escolaRepository.findAllById(escolasIds));
         }
 
+        Coordenacao coord = sol.getCoordenacaoSolicitada();
+        if (coord == null && sol.getDivisaoSolicitada() != null && !sol.getDivisaoSolicitada().isBlank()) {
+            coord = coordenacaoRepository.findByNomeIgnoreCase(sol.getDivisaoSolicitada().trim()).orElse(null);
+        }
+
         Usuario novo = Usuario.builder()
             .nome(sol.getNome())
             .email(sol.getEmail())
             .senhaHash(sol.getSenhaHash())
             .perfil(sol.getPerfilSolicitado())
             .funcao(sol.getFuncaoSolicitada())
-            .divisao(sol.getDivisaoSolicitada())
+            .coordenacao(coord)
+            .divisao(coord != null ? coord.getNome() : sol.getDivisaoSolicitada())
             .ativo(true)
             .escolasVinculadas(escolas)
             .build();
 
         Usuario salvo = usuarioRepository.save(novo);
+        if (coord != null && salvo.getFuncao() == Funcao.COORDENADOR && coord.getCoordenador() == null) {
+            coord.setCoordenador(salvo);
+            coordenacaoRepository.save(coord);
+        }
 
         sol.setStatus(StatusSolicitacao.APROVADA);
         sol.setAnalisadoPor(admin);
@@ -249,14 +290,31 @@ public class AdminService {
         emailService.enviarHtmlAssincrono(sol.getEmail(), "[Rotinas] Atualização da sua solicitação de acesso", html);
     }
 
+    private Coordenacao resolverCoordenacao(UUID coordenacaoId, String divisaoFallback) {
+        if (coordenacaoId != null) {
+            return coordenacaoRepository.findById(coordenacaoId)
+                .orElseThrow(() -> new EntityNotFoundException("Coordenação informada não encontrada."));
+        }
+        if (divisaoFallback != null && !divisaoFallback.isBlank()) {
+            return coordenacaoRepository.findByNomeIgnoreCase(divisaoFallback.trim()).orElse(null);
+        }
+        return null;
+    }
+
     private SolicitacaoAcessoResponse toSolicitacaoResponse(SolicitacaoAcesso s) {
+        UUID coordId = s.getCoordenacaoSolicitada() != null ? s.getCoordenacaoSolicitada().getId() : null;
+        String coordNome = s.getCoordenacaoSolicitada() != null
+            ? s.getCoordenacaoSolicitada().getNome()
+            : s.getDivisaoSolicitada();
         return new SolicitacaoAcessoResponse(
             s.getId(),
             s.getNome(),
             s.getEmail(),
             s.getPerfilSolicitado(),
             s.getFuncaoSolicitada(),
-            s.getDivisaoSolicitada(),
+            coordId,
+            coordNome,
+            coordNome,
             s.getObservacao(),
             s.getStatus(),
             s.getMotivoRecusa(),

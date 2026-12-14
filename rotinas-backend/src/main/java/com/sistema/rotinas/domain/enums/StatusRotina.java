@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public enum StatusRotina {
     RASCUNHO("Rascunho"),
+    ENVIADO_COORDENACAO("Enviado à Coordenação"),
     ENTREGUE_NO_PRAZO("Entregue no Prazo"),
     AGUARDANDO_LIBERACAO("Aguardando Liberação"),
     LIBERADO_ATRASO("Liberado para Envio em Atraso"),

@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { Funcao, LoginResponse, Perfil } from '../models/api.models';
+import { CoordenacaoOpcaoDto, Funcao, LoginResponse, Perfil, PerfilOuRole } from '../models/api.models';
 
 const STORAGE_KEY = 'rotinas_auth';
 
@@ -17,6 +17,12 @@ export class AuthService {
   readonly user = this._user.asReadonly();
   readonly isLoggedIn = computed(() => !!this._user()?.token);
   readonly perfil = computed(() => this._user()?.perfil ?? null);
+  readonly isCoordenador = computed(
+    () => this._user()?.perfil === 'SUPERVISOR' && this._user()?.funcao === 'COORDENADOR'
+  );
+  readonly isGestorDiretoria = computed(
+    () => this._user()?.perfil === 'ADMIN' || this._user()?.perfil === 'DIRETOR_ENSINO'
+  );
 
   login(email: string, senha: string) {
     return this.http
@@ -29,12 +35,17 @@ export class AuthService {
       );
   }
 
+  listarCoordenacoesPublicas() {
+    return this.http.get<CoordenacaoOpcaoDto[]>(`${environment.apiUrl}/public/coordenacoes`);
+  }
+
   solicitarAcesso(payload: {
     nome: string;
     email: string;
     senha: string;
     perfilSolicitado: Perfil;
     funcaoSolicitada?: Funcao | null;
+    coordenacaoId?: string | null;
     divisaoSolicitada?: string | null;
     observacao?: string;
   }) {
@@ -58,13 +69,19 @@ export class AuthService {
     return this._user()?.token ?? null;
   }
 
-  hasAnyRole(perfis: Perfil[]): boolean {
+  hasAnyRole(perfis: PerfilOuRole[]): boolean {
     const atual = this.perfil();
-    return !!atual && perfis.includes(atual);
+    if (!atual) return false;
+    if (perfis.includes(atual)) return true;
+    if (perfis.includes('COORDENADOR') && this.isCoordenador()) return true;
+    return false;
   }
 
   rotaInicial(): string {
-    return this.perfil() === 'SUPERVISOR' ? '/minha-rotina' : '/dashboard';
+    if (this.isGestorDiretoria() || this.isCoordenador()) {
+      return '/dashboard';
+    }
+    return '/minha-rotina';
   }
 
   private carregarDoStorage(): LoginResponse | null {

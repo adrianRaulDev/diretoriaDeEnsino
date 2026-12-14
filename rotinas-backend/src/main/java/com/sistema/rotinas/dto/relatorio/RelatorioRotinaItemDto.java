@@ -11,6 +11,8 @@ public record RelatorioRotinaItemDto(
     UUID usuarioId,
     String responsavel,
     String funcao,
+    UUID coordenacaoId,
+    String coordenacaoNome,
     String divisao,
     LocalDate dataInicioSemana,
     StatusRotina status,

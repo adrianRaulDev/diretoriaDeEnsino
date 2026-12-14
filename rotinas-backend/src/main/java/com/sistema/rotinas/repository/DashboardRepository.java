@@ -18,10 +18,14 @@ public interface DashboardRepository extends JpaRepository<RotinaSemanal, UUID> 
             u.id AS usuarioId,
             u.nome AS responsavel,
             u.funcao AS funcao,
-            u.divisao AS divisao,
+            c.id AS coordenacaoId,
+            COALESCE(c.nome, u.divisao) AS coordenacaoNome,
+            COALESCE(c.nome, u.divisao) AS divisao,
             COALESCE(r.status, 'PENDENTE') AS status,
             r.id AS rotinaId,
             r.data_envio AS dataEnvio,
+            r.data_envio_coordenacao AS dataEnvioCoordenacao,
+            COALESCE(r.atraso_prazo_interno, FALSE) AS atrasoPrazoInterno,
             r.justificativa_atraso AS justificativaAtraso,
             r.justificativa_pdf_nome AS justificativaPdfNome,
             r.justificativa_pdf_tamanho AS justificativaPdfTamanho,
@@ -31,20 +35,29 @@ public interface DashboardRepository extends JpaRepository<RotinaSemanal, UUID> 
             COALESCE(r.status_edicao, 'NENHUMA') AS statusEdicao,
             r.motivo_solicitacao_edicao AS motivoSolicitacaoEdicao
         FROM usuarios u
+        LEFT JOIN coordenacoes c ON c.id = u.coordenacao_id
         LEFT JOIN rotinas_semanais r
             ON r.usuario_id = u.id AND r.data_inicio_semana = :inicioSemana
-        WHERE u.perfil = 'SUPERVISOR' AND u.ativo = TRUE
-        ORDER BY u.nome
+        WHERE u.perfil = 'SUPERVISOR'
+          AND u.ativo = TRUE
+          AND (:coordenacaoId IS NULL OR u.coordenacao_id = :coordenacaoId)
+        ORDER BY COALESCE(c.nome, 'ZZZ'), CASE WHEN u.funcao = 'COORDENADOR' THEN 0 ELSE 1 END, u.nome
         """, nativeQuery = true)
-    List<ResumoEntregaSemanalProjection> buscarResumoSemanal(@Param("inicioSemana") LocalDate inicioSemana);
+    List<ResumoEntregaSemanalProjection> buscarResumoSemanal(
+        @Param("inicioSemana") LocalDate inicioSemana,
+        @Param("coordenacaoId") UUID coordenacaoId
+    );
 
     @Query(value = """
         SELECT
             u.nome AS supervisor,
+            c.id AS coordenacaoId,
+            COALESCE(c.nome, u.divisao) AS coordenacaoNome,
             e.nome AS escola,
             COUNT(ir.id) AS totalVisitas
         FROM supervisor_escolas se
         JOIN usuarios u ON u.id = se.usuario_id
+        LEFT JOIN coordenacoes c ON c.id = u.coordenacao_id
         JOIN escolas e ON e.id = se.escola_id
         LEFT JOIN rotinas_semanais r
             ON r.usuario_id = u.id
@@ -55,8 +68,13 @@ public interface DashboardRepository extends JpaRepository<RotinaSemanal, UUID> 
             AND EXTRACT(MONTH FROM ir.data_atividade) = :mes
             AND EXTRACT(YEAR FROM ir.data_atividade) = :ano
         WHERE u.ativo = TRUE
-        GROUP BY u.nome, e.nome
+          AND (:coordenacaoId IS NULL OR u.coordenacao_id = :coordenacaoId)
+        GROUP BY u.nome, c.id, c.nome, u.divisao, e.nome
         ORDER BY u.nome, totalVisitas DESC
         """, nativeQuery = true)
-    List<VisitasEscolaMesProjection> contarVisitasMensais(@Param("mes") int mes, @Param("ano") int ano);
+    List<VisitasEscolaMesProjection> contarVisitasMensais(
+        @Param("mes") int mes,
+        @Param("ano") int ano,
+        @Param("coordenacaoId") UUID coordenacaoId
+    );
 }

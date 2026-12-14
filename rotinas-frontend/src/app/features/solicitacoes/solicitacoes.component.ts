@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { DashboardService } from '../../core/services/dashboard.service';
 import { RotinaService } from '../../core/services/rotina.service';
 import { AppPreferencesService } from '../../core/services/app-preferences.service';
+import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal.component';
 import { RotinaHistoricoModalComponent } from '../../shared/rotina-historico-modal.component';
@@ -29,6 +30,19 @@ import { formatarDataBr, obterSegundaFeira } from '../../core/utils/date.util';
       </div>
 
       <div class="toolbar">
+        @if (auth.isGestorDiretoria() && coordenacoes().length > 0) {
+          <select
+            class="select-divisao"
+            [ngModel]="filtroCoord()"
+            (ngModelChange)="filtroCoord.set($event)"
+            aria-label="Filtrar por coordenação"
+          >
+            <option value="TODAS">Todas as Coordenações</option>
+            @for (c of coordenacoes(); track c) {
+              <option [value]="c">{{ c }}</option>
+            }
+          </select>
+        }
         <input
           type="date"
           class="date-compact"
@@ -66,8 +80,8 @@ import { formatarDataBr, obterSegundaFeira } from '../../core/utils/date.util';
               <div class="solicitacao-body">
                 <div class="solicitacao-title-row">
                   <strong>{{ item.responsavel }}</strong>
-                  @if (item.divisao) {
-                    <span class="divisao-badge">{{ item.divisao }}</span>
+                  @if ((item.coordenacaoNome || item.divisao)) {
+                    <span class="divisao-badge">{{ (item.coordenacaoNome || item.divisao) }}</span>
                   }
                   <span class="status-badge" [attr.data-status]="item.status">
                     {{ labelStatus(item.status) }}
@@ -103,9 +117,13 @@ import { formatarDataBr, obterSegundaFeira } from '../../core/utils/date.util';
 
               <div class="solicitacao-action">
                 @if (item.rotinaId && item.status === 'AGUARDANDO_LIBERACAO') {
-                  <button type="button" class="btn-warning" (click)="liberarAtraso(item)">
-                    Liberar Envio com Atraso
-                  </button>
+                  @if (auth.isGestorDiretoria()) {
+                    <button type="button" class="btn-warning" (click)="liberarAtraso(item)">
+                      Liberar Envio com Atraso
+                    </button>
+                  } @else {
+                    <small class="muted">Aprovação exclusiva do Diretor de Ensino</small>
+                  }
                 }
               </div>
             </article>
@@ -127,8 +145,8 @@ import { formatarDataBr, obterSegundaFeira } from '../../core/utils/date.util';
               <div class="solicitacao-body">
                 <div class="solicitacao-title-row">
                   <strong>{{ item.responsavel }}</strong>
-                  @if (item.divisao) {
-                    <span class="divisao-badge">{{ item.divisao }}</span>
+                  @if ((item.coordenacaoNome || item.divisao)) {
+                    <span class="divisao-badge">{{ (item.coordenacaoNome || item.divisao) }}</span>
                   }
                   <span class="status-badge" [attr.data-status]="item.status">
                     {{ labelStatus(item.status) }}
@@ -157,12 +175,16 @@ import { formatarDataBr, obterSegundaFeira } from '../../core/utils/date.util';
 
               <div class="solicitacao-action actions-col">
                 @if (item.rotinaId && item.statusEdicao === 'AGUARDANDO_APROVACAO') {
-                  <button type="button" class="btn-success" (click)="aprovarEdicao(item)">
-                    Aprovar Edição
-                  </button>
-                  <button type="button" class="btn-warning" (click)="recusarEdicao(item)">
-                    Recusar
-                  </button>
+                  @if (auth.isGestorDiretoria()) {
+                    <button type="button" class="btn-success" (click)="aprovarEdicao(item)">
+                      Aprovar Edição
+                    </button>
+                    <button type="button" class="btn-warning" (click)="recusarEdicao(item)">
+                      Recusar
+                    </button>
+                  } @else {
+                    <small class="muted">Aprovação exclusiva do Diretor de Ensino</small>
+                  }
                 }
                 @if (item.rotinaId && item.editada) {
                   <button type="button" class="btn-ghost" (click)="abrirHistorico(item)">
@@ -193,12 +215,29 @@ export class SolicitacoesComponent implements OnInit {
   private dashboardService = inject(DashboardService);
   private rotinaService = inject(RotinaService);
   private prefs = inject(AppPreferencesService);
+  auth = inject(AuthService);
   private toast = inject(ToastService);
 
   formatarDataBr = formatarDataBr;
   semana = this.prefs.semana;
   aba = signal<'ATRASO' | 'EDICAO'>('ATRASO');
   entregas = signal<ResumoEntregaSemanal[]>([]);
+  filtroCoord = signal<string>('TODAS');
+
+  coordenacoes = computed(() => {
+    const s = new Set<string>();
+    for (const e of this.entregas()) {
+      const n = e.coordenacaoNome || e.divisao;
+      if (n) s.add(n);
+    }
+    return [...s].sort();
+  });
+
+  entregasFiltradasCoord = computed(() => {
+    const c = this.filtroCoord();
+    if (c === 'TODAS') return this.entregas();
+    return this.entregas().filter((e) => (e.coordenacaoNome || e.divisao) === c);
+  });
 
   pdfRotinaId = signal<string | null>(null);
   pdfNome = signal<string | null>(null);
@@ -206,7 +245,7 @@ export class SolicitacoesComponent implements OnInit {
   historicoTitulo = signal<string | null>(null);
 
   solicitacoesAtraso = computed(() =>
-    this.entregas().filter(
+    this.entregasFiltradasCoord().filter(
       (e) =>
         e.status === 'AGUARDANDO_LIBERACAO' ||
         e.status === 'LIBERADO_ATRASO' ||
@@ -215,7 +254,7 @@ export class SolicitacoesComponent implements OnInit {
   );
 
   solicitacoesEdicao = computed(() =>
-    this.entregas().filter(
+    this.entregasFiltradasCoord().filter(
       (e) =>
         e.statusEdicao === 'AGUARDANDO_APROVACAO' ||
         e.statusEdicao === 'LIBERADA' ||

@@ -12,16 +12,25 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface UsuarioRepository extends JpaRepository<Usuario, UUID> {
+
+    @EntityGraph(attributePaths = "coordenacao")
     Optional<Usuario> findByEmail(String email);
+
     boolean existsByEmail(String email);
+
     List<Usuario> findByPerfilAndAtivoTrue(Perfil perfil);
+
     List<Usuario> findByPerfilInAndAtivoTrue(List<Perfil> perfis);
 
-    @EntityGraph(attributePaths = "escolasVinculadas")
+    List<Usuario> findByCoordenacaoIdAndAtivoTrueOrderByNomeAsc(UUID coordenacaoId);
+
+    long countByCoordenacaoIdAndAtivoTrue(UUID coordenacaoId);
+
+    @EntityGraph(attributePaths = {"escolasVinculadas", "coordenacao"})
     @Query("SELECT u FROM Usuario u ORDER BY u.nome ASC")
     List<Usuario> findAllWithEscolas();
 
-    @EntityGraph(attributePaths = "escolasVinculadas")
+    @EntityGraph(attributePaths = {"escolasVinculadas", "coordenacao"})
     @Query("SELECT u FROM Usuario u WHERE u.id = :id")
     Optional<Usuario> findByIdWithEscolas(@Param("id") UUID id);
 }

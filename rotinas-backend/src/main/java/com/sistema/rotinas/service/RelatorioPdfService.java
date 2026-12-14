@@ -196,8 +196,8 @@ public class RelatorioPdfService {
         Font boldBodyFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8, TEXT_MAIN);
 
         String funcao = formatarFuncao(r.getUsuario().getFuncao());
-        String divisao = r.getUsuario().getDivisao() != null && !r.getUsuario().getDivisao().isBlank()
-            ? r.getUsuario().getDivisao() : "Não informada";
+        String divisao = r.getUsuario().getCoordenacaoNomeSeguro() != null && !r.getUsuario().getCoordenacaoNomeSeguro().isBlank()
+            ? r.getUsuario().getCoordenacaoNomeSeguro() : "Não informada";
         String semanaStr = r.getDataInicioSemana().format(DATE_BR)
             + " a " + r.getDataInicioSemana().plusDays(4).format(DATE_BR);
         String envioStr = r.getDataEnvio() != null ? r.getDataEnvio().format(DATE_TIME_BR) : "—";
@@ -212,7 +212,7 @@ public class RelatorioPdfService {
         meta.setSpacingAfter(6);
 
         meta.addCell(criarMetaCell("RESPONSÁVEL", r.getUsuario().getNome(), labelFont, valFont));
-        meta.addCell(criarMetaCell("FUNÇÃO / DIVISÃO", funcao + " · " + divisao, labelFont, valFont));
+        meta.addCell(criarMetaCell("FUNÇÃO / COORDENAÇÃO", funcao + " · " + divisao, labelFont, valFont));
         meta.addCell(criarMetaCell("PERÍODO DA SEMANA", semanaStr, labelFont, valFont));
         meta.addCell(criarMetaCell("STATUS / ENVIO", statusStr + "\nEnvio: " + envioStr, labelFont,
             FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8, statusColor)));

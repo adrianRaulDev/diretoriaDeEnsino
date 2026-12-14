@@ -7,10 +7,14 @@ public interface ResumoEntregaSemanalProjection {
     UUID getUsuarioId();
     String getResponsavel();
     String getFuncao();
+    UUID getCoordenacaoId();
+    String getCoordenacaoNome();
     String getDivisao();
     String getStatus();
     UUID getRotinaId();
     LocalDateTime getDataEnvio();
+    LocalDateTime getDataEnvioCoordenacao();
+    Boolean getAtrasoPrazoInterno();
     String getJustificativaAtraso();
     String getJustificativaPdfNome();
     Long getJustificativaPdfTamanho();

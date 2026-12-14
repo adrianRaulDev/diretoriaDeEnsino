@@ -12,32 +12,45 @@ import java.util.UUID;
 
 public interface RotinaSemanalRepository extends JpaRepository<RotinaSemanal, UUID> {
 
-    @EntityGraph(attributePaths = {"itens", "usuario", "edicaoAnalisadaPor"})
+    @EntityGraph(attributePaths = {"itens", "usuario", "usuario.coordenacao", "edicaoAnalisadaPor"})
     Optional<RotinaSemanal> findByIdAndUsuarioId(UUID id, UUID usuarioId);
 
-    @EntityGraph(attributePaths = {"itens", "usuario"})
+    @EntityGraph(attributePaths = {"itens", "usuario", "usuario.coordenacao"})
     Optional<RotinaSemanal> findByUsuarioIdAndDataInicioSemana(UUID usuarioId, LocalDate dataInicioSemana);
 
-    @EntityGraph(attributePaths = {"itens", "usuario", "edicaoAnalisadaPor"})
+    @EntityGraph(attributePaths = {"itens", "usuario", "usuario.coordenacao", "edicaoAnalisadaPor"})
     Optional<RotinaSemanal> findDetailedById(UUID id);
 
-    @EntityGraph(attributePaths = {"itens", "usuario"})
+    @EntityGraph(attributePaths = {"itens", "usuario", "usuario.coordenacao"})
     List<RotinaSemanal> findByDataInicioSemanaAndStatusInOrderByUsuarioNomeAsc(
         LocalDate dataInicioSemana,
         List<StatusRotina> statuses
     );
 
-    @EntityGraph(attributePaths = {"itens", "usuario"})
+    @EntityGraph(attributePaths = {"itens", "usuario", "usuario.coordenacao"})
     List<RotinaSemanal> findByDataInicioSemanaBetweenAndStatusInOrderByDataInicioSemanaDescUsuarioNomeAsc(
         LocalDate inicio,
         LocalDate fim,
         List<StatusRotina> statuses
     );
 
-    @EntityGraph(attributePaths = {"itens", "usuario"})
+    @EntityGraph(attributePaths = {"itens", "usuario", "usuario.coordenacao"})
     List<RotinaSemanal> findByUsuarioIdAndStatusInOrderByDataInicioSemanaDesc(
         UUID usuarioId,
         List<StatusRotina> statuses
+    );
+
+    @EntityGraph(attributePaths = {"itens", "usuario", "usuario.coordenacao"})
+    List<RotinaSemanal> findByUsuarioCoordenacaoIdAndDataInicioSemana(
+        UUID coordenacaoId,
+        LocalDate dataInicioSemana
+    );
+
+    @EntityGraph(attributePaths = {"usuario", "usuario.coordenacao"})
+    List<RotinaSemanal> findByUsuarioCoordenacaoIdAndStatusAndDataInicioSemanaGreaterThanEqual(
+        UUID coordenacaoId,
+        StatusRotina status,
+        LocalDate dataInicioSemana
     );
 
     List<RotinaSemanal> findByStatusAndDataInicioSemanaGreaterThanEqual(

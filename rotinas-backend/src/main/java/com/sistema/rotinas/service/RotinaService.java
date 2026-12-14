@@ -9,10 +9,7 @@ import com.sistema.rotinas.dto.rotina.*;
 import com.sistema.rotinas.exception.BusinessException;
 import com.sistema.rotinas.exception.PrazoExpiradoException;
 import com.sistema.rotinas.mapper.DomainMapper;
-import com.sistema.rotinas.repository.EscolaRepository;
-import com.sistema.rotinas.repository.RotinaSemanalRepository;
-import com.sistema.rotinas.repository.RotinaVersaoRepository;
-import com.sistema.rotinas.repository.UsuarioRepository;
+import com.sistema.rotinas.repository.*;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
@@ -36,11 +33,14 @@ public class RotinaService {
 
     private static final ZoneId ZONE_BR = ZoneId.of("America/Sao_Paulo");
     private static final DateTimeFormatter DATE_BR = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final DateTimeFormatter DATE_TIME_BR = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
     private static final int TOTAL_TURNOS_SEMANA = 10;
     private static final long MAX_PDF_BYTES = 5L * 1024L * 1024L;
 
     private final RotinaSemanalRepository rotinaRepository;
     private final RotinaVersaoRepository rotinaVersaoRepository;
+    private final EnvioCoordenacaoRepository envioCoordenacaoRepository;
+    private final CoordenacaoRepository coordenacaoRepository;
     private final EscolaRepository escolaRepository;
     private final UsuarioRepository usuarioRepository;
     private final NotificacaoService notificacaoService;
@@ -76,7 +76,13 @@ public class RotinaService {
             .findByUsuarioIdAndDataInicioSemana(usuario.getId(), segundaFeira)
             .orElseGet(() -> criarNovoRascunho(usuario, segundaFeira));
 
-        return mapper.toRotinaResponse(rotina);
+        // Atualiza prazo interno se a coordenação existir e ainda não estiver gravado no rascunho
+        if (rotina.getPrazoInternoLimite() == null && usuario.getCoordenacao() != null && !usuario.isCoordenador()) {
+            rotina.setPrazoInternoLimite(usuario.getCoordenacao().calcularPrazoInterno(segundaFeira));
+            rotina = rotinaRepository.save(rotina);
+        }
+
+        return mapper.toRotinaResponse(rotina, blocoJaEnviado(rotina));
     }
 
     @Transactional(readOnly = true)
@@ -85,9 +91,15 @@ public class RotinaService {
         Integer ano,
         StatusRotina status
     ) {
-        List<StatusRotina> statuses = (status == StatusRotina.ENTREGUE_NO_PRAZO || status == StatusRotina.ENTREGUE_FORA_DO_PRAZO)
+        List<StatusRotina> statuses = (status == StatusRotina.ENTREGUE_NO_PRAZO
+            || status == StatusRotina.ENTREGUE_FORA_DO_PRAZO
+            || status == StatusRotina.ENVIADO_COORDENACAO)
             ? List.of(status)
-            : List.of(StatusRotina.ENTREGUE_NO_PRAZO, StatusRotina.ENTREGUE_FORA_DO_PRAZO);
+            : List.of(
+                StatusRotina.ENTREGUE_NO_PRAZO,
+                StatusRotina.ENTREGUE_FORA_DO_PRAZO,
+                StatusRotina.ENVIADO_COORDENACAO
+            );
 
         return rotinaRepository
             .findByUsuarioIdAndStatusInOrderByDataInicioSemanaDesc(usuario.getId(), statuses)
@@ -100,6 +112,7 @@ public class RotinaService {
                 r.getStatus(),
                 r.getStatus().getLabel(),
                 r.getDataEnvio(),
+                r.getDataEnvioCoordenacao(),
                 Boolean.TRUE.equals(r.getEditada()),
                 r.getVersaoAtual() != null ? r.getVersaoAtual() : 1,
                 r.getUltimaEdicaoEm(),
@@ -119,7 +132,7 @@ public class RotinaService {
             .orElseThrow(() -> new EntityNotFoundException("Rotina não encontrada."));
 
         validarAcessoLeitura(rotina, solicitante);
-        return mapper.toRotinaResponse(rotina);
+        return mapper.toRotinaResponse(rotina, blocoJaEnviado(rotina));
     }
 
     @Transactional
@@ -127,9 +140,13 @@ public class RotinaService {
         RotinaSemanal rotina = rotinaRepository.findByIdAndUsuarioId(rotinaId, supervisor.getId())
             .orElseThrow(() -> new EntityNotFoundException("Rotina não encontrada."));
 
-        if (rotina.getStatus() != StatusRotina.RASCUNHO
-            && rotina.getStatus() != StatusRotina.LIBERADO_ATRASO) {
-            throw new BusinessException("Esta rotina não pode mais ser editada como rascunho no status atual: "
+        boolean blocoEnviado = blocoJaEnviado(rotina);
+        boolean podeEditar = rotina.getStatus() == StatusRotina.RASCUNHO
+            || rotina.getStatus() == StatusRotina.LIBERADO_ATRASO
+            || (rotina.getStatus() == StatusRotina.ENVIADO_COORDENACAO && !blocoEnviado);
+
+        if (!podeEditar) {
+            throw new BusinessException("Esta rotina não pode mais ser editada livremente no status atual: "
                 + rotina.getStatus().getLabel());
         }
 
@@ -143,18 +160,27 @@ public class RotinaService {
             .toList();
 
         rotina.adicionarItens(novosItens);
-        RotinaSemanal salva = rotinaRepository.save(rotina);
 
-        return mapper.toRotinaResponse(salva);
+        // Se já estava ENVIADO_COORDENACAO e o bloco ainda não foi enviado ao Diretor, mantém o status e atualiza horário
+        if (rotina.getStatus() == StatusRotina.ENVIADO_COORDENACAO) {
+            LocalDateTime agora = LocalDateTime.now(ZONE_BR);
+            rotina.setDataEnvioCoordenacao(agora);
+            if (rotina.getPrazoInternoLimite() != null) {
+                rotina.setAtrasoPrazoInterno(agora.isAfter(rotina.getPrazoInternoLimite()));
+            }
+        }
+
+        RotinaSemanal salva = rotinaRepository.save(rotina);
+        return mapper.toRotinaResponse(salva, blocoEnviado);
     }
 
     @Transactional
-    public RotinaResponse enviarRotina(UUID rotinaId, Usuario supervisor) {
-        RotinaSemanal rotina = rotinaRepository.findByIdAndUsuarioId(rotinaId, supervisor.getId())
+    public RotinaResponse enviarRotina(UUID rotinaId, Usuario usuario) {
+        RotinaSemanal rotina = rotinaRepository.findByIdAndUsuarioId(rotinaId, usuario.getId())
             .orElseThrow(() -> new EntityNotFoundException("Rotina não encontrada."));
 
         if (isEntregue(rotina.getStatus())) {
-            throw new BusinessException("Esta rotina já foi enviada.");
+            throw new BusinessException("Esta rotina já foi entregue à Diretoria de Ensino.");
         }
 
         if (rotina.getStatus() == StatusRotina.AGUARDANDO_LIBERACAO) {
@@ -168,34 +194,97 @@ public class RotinaService {
         }
 
         LocalDateTime agora = LocalDateTime.now(ZONE_BR);
-        boolean prazoExpirado = agora.isAfter(rotina.getPrazoLimite());
+        boolean prazoDiretorExpirado = agora.isAfter(rotina.getPrazoLimite());
+        Coordenacao coord = usuario.getCoordenacao();
+        boolean blocoEnviado = coord != null
+            && envioCoordenacaoRepository.existsByCoordenacaoIdAndDataInicioSemana(
+                coord.getId(), rotina.getDataInicioSemana()
+            );
 
-        if (prazoExpirado && rotina.getStatus() != StatusRotina.LIBERADO_ATRASO) {
+        // Caso 1: Entrega individual já liberada com atraso pelo Diretor de Ensino
+        if (rotina.getStatus() == StatusRotina.LIBERADO_ATRASO) {
+            rotina.setStatus(StatusRotina.ENTREGUE_FORA_DO_PRAZO);
+            rotina.setDataEnvio(agora);
+            RotinaSemanal salva = rotinaRepository.save(rotina);
+
+            notificacaoService.notificarDiretores(
+                salva,
+                TipoNotificacao.ROTINA_ENVIADA,
+                String.format("%s enviou a rotina individual em atraso da semana de %s (%s).",
+                    usuario.getNome(),
+                    salva.getDataInicioSemana().format(DATE_BR),
+                    salva.getStatus().getLabel())
+            );
+            notificarCoordenadorSeExistir(salva, coord, usuario,
+                String.format("%s entregou a rotina em atraso (semana de %s) após liberação da Diretoria.",
+                    usuario.getNome(), salva.getDataInicioSemana().format(DATE_BR)));
+
+            return mapper.toRotinaResponse(salva, blocoEnviado);
+        }
+
+        // Caso 2: Prazo oficial da Diretoria expirou -> exige liberação individual do Diretor
+        if (prazoDiretorExpirado) {
             throw new PrazoExpiradoException(
-                "O prazo de entrega expirou em " + rotina.getPrazoLimite().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"))
-                + ". Solicite a reabertura ao Diretor de Ensino."
+                "O prazo de entrega expirou em " + rotina.getPrazoLimite().format(DATE_TIME_BR)
+                + ". Solicite a liberação individual de envio em atraso ao Diretor de Ensino."
             );
         }
 
-        StatusRotina statusFinal = rotina.getStatus() == StatusRotina.LIBERADO_ATRASO
-            ? StatusRotina.ENTREGUE_FORA_DO_PRAZO
-            : StatusRotina.ENTREGUE_NO_PRAZO;
+        // Caso 3: Usuário pertence a uma Coordenação (fluxo em 2 etapas)
+        if (coord != null && usuario.getPerfil() == Perfil.SUPERVISOR) {
+            // Se o bloco da coordenação JÁ foi enviado ao Diretor e este funcionário ficou pendente,
+            // precisa solicitar liberação individual em atraso ao Diretor de Ensino.
+            if (blocoEnviado) {
+                throw new PrazoExpiradoException(
+                    "O bloco da coordenação " + coord.getNome() + " já foi enviado à Diretoria de Ensino. "
+                    + "Solicite liberação individual de envio em atraso ao Diretor de Ensino."
+                );
+            }
 
-        rotina.setStatus(statusFinal);
+            // Bloco ainda não enviado -> marca pronta na Coordenação (editável livremente até o bloco ser enviado!)
+            rotina.setStatus(StatusRotina.ENVIADO_COORDENACAO);
+            rotina.setDataEnvioCoordenacao(agora);
+            if (!usuario.isCoordenador()) {
+                LocalDateTime prazoInterno = rotina.getPrazoInternoLimite() != null
+                    ? rotina.getPrazoInternoLimite()
+                    : coord.calcularPrazoInterno(rotina.getDataInicioSemana());
+                rotina.setPrazoInternoLimite(prazoInterno);
+                rotina.setAtrasoPrazoInterno(agora.isAfter(prazoInterno));
+            }
+
+            RotinaSemanal salva = rotinaRepository.save(rotina);
+
+            if (!usuario.isCoordenador()) {
+                String sufixoInterno = Boolean.TRUE.equals(salva.getAtrasoPrazoInterno())
+                    ? " (após o prazo interno)"
+                    : "";
+                notificarCoordenadorSeExistir(
+                    salva,
+                    coord,
+                    usuario,
+                    String.format("%s enviou a rotina da semana de %s para a coordenação%s.",
+                        usuario.getNome(), salva.getDataInicioSemana().format(DATE_BR), sufixoInterno)
+                );
+            }
+
+            return mapper.toRotinaResponse(salva, false);
+        }
+
+        // Caso 4: Fallback para usuário sem coordenação (envio direto à Diretoria)
+        rotina.setStatus(StatusRotina.ENTREGUE_NO_PRAZO);
         rotina.setDataEnvio(agora);
-
         RotinaSemanal salva = rotinaRepository.save(rotina);
 
         notificacaoService.notificarDiretores(
             salva,
             TipoNotificacao.ROTINA_ENVIADA,
             String.format("%s enviou a rotina da semana de %s (%s).",
-                supervisor.getNome(),
+                usuario.getNome(),
                 salva.getDataInicioSemana().format(DATE_BR),
-                statusFinal.getLabel())
+                salva.getStatus().getLabel())
         );
 
-        return mapper.toRotinaResponse(salva);
+        return mapper.toRotinaResponse(salva, false);
     }
 
     @Transactional
@@ -236,7 +325,7 @@ public class RotinaService {
         notificacaoService.notificarDiretores(
             rotina,
             TipoNotificacao.SOLICITACAO_REABERTURA,
-            String.format("%s solicitou reabertura da semana de %s. Justificativa: \"%s\"%s",
+            String.format("%s solicitou liberação individual de envio em atraso da semana de %s. Justificativa: \"%s\"%s",
                 supervisor.getNome(),
                 rotina.getDataInicioSemana().format(DATE_BR),
                 justificativa.trim(),
@@ -246,7 +335,7 @@ public class RotinaService {
 
     @Transactional(readOnly = true)
     public PdfAnexoDownload baixarJustificativaPdf(UUID rotinaId, Usuario solicitante) {
-        RotinaSemanal rotina = rotinaRepository.findById(rotinaId)
+        RotinaSemanal rotina = rotinaRepository.findDetailedById(rotinaId)
             .orElseThrow(() -> new EntityNotFoundException("Rotina não encontrada."));
 
         validarAcessoLeitura(rotina, solicitante);
@@ -279,7 +368,7 @@ public class RotinaService {
             rotina.getUsuario(),
             rotina,
             TipoNotificacao.REABERTURA_LIBERADA,
-            String.format("Seu envio da semana de %s foi liberado por %s. A entrega será registrada com atraso.",
+            String.format("Seu envio da semana de %s foi liberado por %s. A entrega será registrada com atraso apenas na sua rotina.",
                 rotina.getDataInicioSemana().format(DATE_BR),
                 diretor.getNome())
         );
@@ -299,7 +388,7 @@ public class RotinaService {
             .orElseThrow(() -> new EntityNotFoundException("Rotina não encontrada."));
 
         if (!isEntregue(rotina.getStatus())) {
-            throw new BusinessException("Somente rotinas já enviadas precisam de solicitação de edição.");
+            throw new BusinessException("Enquanto o bloco não foi enviado ao Diretor de Ensino, você pode editar sua rotina livremente sem solicitar aprovação.");
         }
 
         if (rotina.getStatusEdicao() == StatusEdicao.AGUARDANDO_APROVACAO) {
@@ -319,14 +408,14 @@ public class RotinaService {
         notificacaoService.notificarDiretores(
             salva,
             TipoNotificacao.SOLICITACAO_EDICAO,
-            String.format("%s solicitou permissão para editar a rotina da semana de %s (%s). Motivo: \"%s\"",
+            String.format("%s solicitou permissão individual para editar a rotina da semana de %s (%s). Motivo: \"%s\"",
                 supervisor.getNome(),
                 salva.getDataInicioSemana().format(DATE_BR),
                 salva.getStatus().getLabel(),
                 motivo.trim())
         );
 
-        return mapper.toRotinaResponse(salva);
+        return mapper.toRotinaResponse(salva, blocoJaEnviado(salva));
     }
 
     @Transactional
@@ -389,7 +478,7 @@ public class RotinaService {
             .orElseThrow(() -> new EntityNotFoundException("Rotina não encontrada."));
 
         if (!isEntregue(rotina.getStatus())) {
-            throw new BusinessException("Esta rotina ainda não foi enviada.");
+            throw new BusinessException("Esta rotina ainda não foi entregue à Diretoria.");
         }
 
         if (rotina.getStatusEdicao() != StatusEdicao.LIBERADA) {
@@ -401,13 +490,11 @@ public class RotinaService {
             throw new BusinessException("Mantenha todos os 10 turnos preenchidos para concluir a edição.");
         }
 
-        // Snapshot dos itens anteriores ordenados
         List<ItemRotaResponse> itensAntigosDto = rotina.getItens().stream()
             .sorted(Comparator.comparing(ItemRota::getDataAtividade).thenComparing(ItemRota::getTurno))
             .map(mapper::toItemRotaResponse)
             .toList();
 
-        // Converte os novos itens para comparar antes de sobrescrever
         List<ItemRota> novosItensEntidade = request.itens().stream()
             .map(req -> converterParaEntidade(req, rotina))
             .toList();
@@ -428,7 +515,6 @@ public class RotinaService {
             ? rotina.getEdicaoAnalisadaPor().getNome()
             : "Diretoria de Ensino";
 
-        // Arquiva a versão antiga + log de alterações
         RotinaVersao versao = RotinaVersao.builder()
             .rotina(rotina)
             .numeroVersao(versaoArquivada)
@@ -442,7 +528,6 @@ public class RotinaService {
             .build();
         rotinaVersaoRepository.save(versao);
 
-        // Substitui itens preservando status original (ENTREGUE_NO_PRAZO ou ENTREGUE_FORA_DO_PRAZO)
         rotina.getItens().clear();
         rotinaRepository.saveAndFlush(rotina);
         rotina.adicionarItens(novosItensEntidade);
@@ -465,7 +550,7 @@ public class RotinaService {
                 alteracoes.size())
         );
 
-        return mapper.toRotinaResponse(salva);
+        return mapper.toRotinaResponse(salva, blocoJaEnviado(salva));
     }
 
     @Transactional(readOnly = true)
@@ -499,11 +584,40 @@ public class RotinaService {
         return status == StatusRotina.ENTREGUE_NO_PRAZO || status == StatusRotina.ENTREGUE_FORA_DO_PRAZO;
     }
 
+    private boolean blocoJaEnviado(RotinaSemanal rotina) {
+        Coordenacao c = rotina.getUsuario().getCoordenacao();
+        if (c == null) return false;
+        return envioCoordenacaoRepository.existsByCoordenacaoIdAndDataInicioSemana(
+            c.getId(), rotina.getDataInicioSemana()
+        );
+    }
+
+    private void notificarCoordenadorSeExistir(RotinaSemanal rotina, Coordenacao coord, Usuario remetente, String mensagem) {
+        if (coord == null) return;
+        Coordenacao detalhada = coordenacaoRepository.findDetailedById(coord.getId()).orElse(null);
+        if (detalhada == null || detalhada.getCoordenador() == null) return;
+        Usuario coordenador = detalhada.getCoordenador();
+        if (coordenador.getId().equals(remetente.getId())) return;
+        notificacaoService.notificarUsuario(
+            coordenador,
+            rotina,
+            TipoNotificacao.ROTINA_ENVIADA_COORDENACAO,
+            mensagem
+        );
+    }
+
     private void validarAcessoLeitura(RotinaSemanal rotina, Usuario solicitante) {
-        if (solicitante.getPerfil() == Perfil.SUPERVISOR
-            && !rotina.getUsuario().getId().equals(solicitante.getId())) {
-            throw new AccessDeniedException("Você só pode visualizar suas próprias rotinas.");
+        if (solicitante.isGestorDiretoria()) return;
+        if (rotina.getUsuario().getId().equals(solicitante.getId())) return;
+
+        if (solicitante.isCoordenador()
+            && solicitante.getCoordenacao() != null
+            && rotina.getUsuario().getCoordenacao() != null
+            && solicitante.getCoordenacao().getId().equals(rotina.getUsuario().getCoordenacao().getId())) {
+            return;
         }
+
+        throw new AccessDeniedException("Você não tem permissão para visualizar esta rotina.");
     }
 
     private void validarEAnexarPdf(RotinaSemanal rotina, MultipartFile arquivo) {
@@ -597,10 +711,16 @@ public class RotinaService {
     }
 
     private RotinaSemanal criarNovoRascunho(Usuario usuario, LocalDate segundaFeira) {
+        LocalDateTime prazoInterno = (usuario.getCoordenacao() != null && !usuario.isCoordenador())
+            ? usuario.getCoordenacao().calcularPrazoInterno(segundaFeira)
+            : null;
+
         RotinaSemanal nova = RotinaSemanal.builder()
             .usuario(usuario)
             .dataInicioSemana(segundaFeira)
             .prazoLimite(configuracaoPrazoService.calcularPrazoLimite(segundaFeira))
+            .prazoInternoLimite(prazoInterno)
+            .atrasoPrazoInterno(false)
             .status(StatusRotina.RASCUNHO)
             .editada(false)
             .versaoAtual(1)

@@ -1,7 +1,9 @@
 export type Perfil = 'ADMIN' | 'DIRETOR_ENSINO' | 'SUPERVISOR';
+export type PerfilOuRole = Perfil | 'COORDENADOR';
 export type Funcao = 'COORDENADOR' | 'SUPERVISOR';
 export type StatusRotina =
   | 'RASCUNHO'
+  | 'ENVIADO_COORDENACAO'
   | 'ENTREGUE_NO_PRAZO'
   | 'AGUARDANDO_LIBERACAO'
   | 'LIBERADO_ATRASO'
@@ -16,6 +18,8 @@ export type TipoAcao = 'ACOMPANHAMENTO' | 'FORMACAO' | 'PLANEJAMENTO' | 'REUNIAO
 export type Deslocamento = 'APLICA' | 'NAO_SE_APLICA';
 export type TipoNotificacao =
   | 'ROTINA_ENVIADA'
+  | 'ROTINA_ENVIADA_COORDENACAO'
+  | 'BLOCO_COORDENACAO_ENVIADO'
   | 'SOLICITACAO_REABERTURA'
   | 'REABERTURA_LIBERADA'
   | 'SOLICITACAO_EDICAO'
@@ -30,6 +34,36 @@ export interface LoginResponse {
   email: string;
   perfil: Perfil;
   funcao?: Funcao;
+  coordenacaoId?: string | null;
+  coordenacaoNome?: string | null;
+}
+
+export interface CoordenacaoOpcaoDto {
+  id: string;
+  nome: string;
+}
+
+export interface CoordenacaoResponse {
+  id: string;
+  nome: string;
+  coordenadorId?: string | null;
+  coordenadorNome?: string | null;
+  prazoInternoDiaOffset: number;
+  prazoInternoHora: string;
+  ativa: boolean;
+  totalMembros: number;
+}
+
+export interface EnvioBlocoResponse {
+  id: string;
+  coordenacaoId: string;
+  coordenacaoNome: string;
+  dataInicioSemana: string;
+  enviadoPorNome: string;
+  dataEnvio: string;
+  totalEnviadasNoBloco: number;
+  totalPendentesNoBloco: number;
+  observacao?: string | null;
 }
 
 export interface EscolaResponse {
@@ -45,6 +79,8 @@ export interface UsuarioResponse {
   email: string;
   perfil: Perfil;
   funcao?: Funcao;
+  coordenacaoId?: string | null;
+  coordenacaoNome?: string | null;
   divisao?: string | null;
   ativo: boolean;
   escolas: EscolaResponse[];
@@ -56,6 +92,8 @@ export interface SolicitacaoAcessoResponse {
   email: string;
   perfilSolicitado: Perfil;
   funcaoSolicitada?: Funcao;
+  coordenacaoSolicitadaId?: string | null;
+  coordenacaoSolicitadaNome?: string | null;
   divisaoSolicitada?: string | null;
   observacao?: string;
   status: StatusSolicitacao;
@@ -116,14 +154,21 @@ export interface RotinaResponse {
   usuarioId: string;
   responsavelNome: string;
   funcao?: Funcao;
+  coordenacaoId?: string | null;
+  coordenacaoNome?: string | null;
   dataInicioSemana: string;
   prazoLimite: string;
+  prazoInternoLimite?: string | null;
+  atrasoPrazoInterno: boolean;
+  blocoCoordenacaoEnviado: boolean;
+  podeEditarLivremente: boolean;
   status: StatusRotina;
   statusLabel: string;
   justificativaAtraso?: string;
   justificativaPdfNome?: string | null;
   justificativaPdfTamanho?: number | null;
   dataEnvio?: string;
+  dataEnvioCoordenacao?: string | null;
   dataLiberacao?: string;
   editada: boolean;
   versaoAtual: number;
@@ -138,10 +183,14 @@ export interface ResumoEntregaSemanal {
   usuarioId: string;
   responsavel: string;
   funcao: string;
+  coordenacaoId?: string | null;
+  coordenacaoNome?: string | null;
   divisao?: string | null;
   status: StatusRotina;
   rotinaId: string | null;
   dataEnvio: string | null;
+  dataEnvioCoordenacao?: string | null;
+  atrasoPrazoInterno?: boolean;
   justificativaAtraso: string | null;
   justificativaPdfNome?: string | null;
   justificativaPdfTamanho?: number | null;
@@ -152,18 +201,43 @@ export interface ResumoEntregaSemanal {
   motivoSolicitacaoEdicao?: string | null;
 }
 
+export interface BlocoCoordenacaoResumo {
+  coordenacaoId: string;
+  coordenacaoNome: string;
+  coordenadorId?: string | null;
+  coordenadorNome?: string | null;
+  prazoInternoDiaOffset: number;
+  prazoInternoHora: string;
+  prazoInternoLimite?: string | null;
+  blocoEnviado: boolean;
+  dataEnvioBloco?: string | null;
+  enviadoPorNome?: string | null;
+  observacaoBloco?: string | null;
+  totalMembros: number;
+  entreguesNoPrazo: number;
+  entreguesForaDoPrazo: number;
+  enviadasCoordenacao: number;
+  aguardandoLiberacao: number;
+  aguardandoEdicao: number;
+  pendentes: number;
+}
+
 export interface DashboardSemanalResponse {
   totalSupervisores: number;
   entreguesNoPrazo: number;
   entreguesForaDoPrazo: number;
+  enviadasCoordenacao: number;
   aguardandoLiberacao: number;
   aguardandoEdicao: number;
   pendentes: number;
+  blocos: BlocoCoordenacaoResumo[];
   entregas: ResumoEntregaSemanal[];
 }
 
 export interface VisitasEscolaMes {
   supervisor: string;
+  coordenacaoId?: string | null;
+  coordenacaoNome?: string | null;
   escola: string;
   totalVisitas: number;
 }
@@ -207,6 +281,7 @@ export interface FiltroRelatorioPeriodo {
   numeroPeriodo: number | null;
   dataInicio: string;
   dataFim: string;
+  coordenacaoId: string;
   divisao: string;
   status: '' | 'ENTREGUE_NO_PRAZO' | 'ENTREGUE_FORA_DO_PRAZO';
   apenasEditadas: boolean;
@@ -218,6 +293,8 @@ export interface RelatorioRotinaItemDto {
   usuarioId: string;
   responsavel: string;
   funcao?: string | null;
+  coordenacaoId?: string | null;
+  coordenacaoNome?: string | null;
   divisao?: string | null;
   dataInicioSemana: string;
   status: StatusRotina;
@@ -243,6 +320,7 @@ export interface RelatorioPeriodoResumoResponse {
   porAcao: Record<string, number>;
   porDivisao: Record<string, number>;
   divisoesDisponiveis: string[];
+  coordenacoesDisponiveis: CoordenacaoOpcaoDto[];
   rotinas: RelatorioRotinaItemDto[];
 }
 
@@ -253,6 +331,7 @@ export interface MeuHistoricoRotinaItem {
   status: StatusRotina;
   statusLabel: string;
   dataEnvio?: string | null;
+  dataEnvioCoordenacao?: string | null;
   editada: boolean;
   versaoAtual: number;
   ultimaEdicaoEm?: string | null;
