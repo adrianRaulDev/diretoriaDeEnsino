@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, ElementRef, HostListener, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DashboardService } from '../../core/services/dashboard.service';
@@ -67,12 +67,14 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
             <select
               class="select-divisao"
               [ngModel]="filtroCoordenacaoId()"
-              (ngModelChange)="filtroCoordenacaoId.set($event)"
+              (ngModelChange)="selecionarCoordenacaoFiltro($event)"
               aria-label="Filtrar por coordenação"
             >
               <option value="TODAS">Todas as Coordenações</option>
-              @for (b of blocos(); track b.coordenacaoId) {
-                <option [value]="b.coordenacaoId">{{ b.coordenacaoNome }}</option>
+              @for (b of blocosOrdenados(); track b.coordenacaoId) {
+                <option [value]="b.coordenacaoId">
+                  {{ b.coordenacaoNome }}{{ (b.aguardandoLiberacao + b.aguardandoEdicao) > 0 ? ' (' + (b.aguardandoLiberacao + b.aguardandoEdicao) + ' demanda' + ((b.aguardandoLiberacao + b.aguardandoEdicao) > 1 ? 's' : '') + ')' : '' }}
+                </option>
               }
             </select>
 
@@ -143,25 +145,60 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
       }
 
       <!-- SEÇÃO DE BLOCOS POR COORDENAÇÃO (DIRETOR DE ENSINO / ADMIN) -->
-      @if (auth.isGestorDiretoria() && blocos().length > 0) {
+      @if (auth.isGestorDiretoria() && blocosOrdenados().length > 0) {
         <section class="blocos-section">
           <div class="blocos-section-head">
             <div>
-              <h3>Blocos por Coordenação ({{ blocos().length }})</h3>
-              <p class="muted table-sub">Clique em uma coordenação para acompanhar individualmente seu coordenador, supervisores, demandas e relatórios</p>
+              <h3>Blocos por Coordenação ({{ blocosOrdenados().length }})</h3>
+              <p class="muted table-sub">Ordenados por prioridade (demandas e pendências primeiro) · clique em um bloco para filtrar</p>
             </div>
-            @if (filtroCoordenacaoId() !== 'TODAS') {
-              <button type="button" class="btn-xs btn-ghost" (click)="filtroCoordenacaoId.set('TODAS')">
-                Ver Todas as Coordenações
-              </button>
-            }
+            <div class="blocos-head-actions">
+              @if (filtroCoordenacaoId() !== 'TODAS') {
+                <button type="button" class="btn-xs btn-ghost" (click)="filtroCoordenacaoId.set('TODAS')">
+                  Ver Todas as Coordenações
+                </button>
+              }
+              <div class="carousel-controls" [class.hidden-controls]="!temScrollBlocos()">
+                <button
+                  type="button"
+                  class="btn-icon carousel-btn"
+                  [disabled]="!podeRolarEsq()"
+                  (click)="scrollBlocos(-1)"
+                  aria-label="Rolar blocos para a esquerda"
+                  title="Blocos anteriores"
+                >
+                  <svg viewBox="0 0 24 24" class="ico"><path d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>
+                </button>
+                <button
+                  type="button"
+                  class="btn-icon carousel-btn"
+                  [disabled]="!podeRolarDir()"
+                  (click)="scrollBlocos(1)"
+                  aria-label="Rolar blocos para a direita"
+                  title="Próximos blocos"
+                >
+                  <svg viewBox="0 0 24 24" class="ico"><path d="M8.59 16.59 10 18l6-6-6-6-1.41 1.41L13.17 12z"/></svg>
+                </button>
+              </div>
+            </div>
           </div>
 
-          <div class="blocos-grid">
-            @for (b of blocos(); track b.coordenacaoId) {
+          <div class="blocos-carousel-shell" [class.fade-left]="podeRolarEsq()" [class.fade-right]="podeRolarDir()">
+            <div
+              #blocosTrack
+              class="blocos-carousel"
+              (scroll)="atualizarEstadoScrollBlocos()"
+              role="region"
+              aria-label="Carrossel de blocos por coordenação"
+            >
+            @for (b of blocosOrdenados(); track b.coordenacaoId) {
               <article
                 class="card bloco-card"
+                [attr.data-coord-id]="b.coordenacaoId"
                 [class.selected]="filtroCoordenacaoId() === b.coordenacaoId"
+                [class.bloco-urgent]="(b.aguardandoLiberacao + b.aguardandoEdicao) > 0"
+                [class.bloco-pending]="(b.aguardandoLiberacao + b.aguardandoEdicao) === 0 && !b.blocoEnviado"
+                [class.bloco-done]="(b.aguardandoLiberacao + b.aguardandoEdicao) === 0 && b.blocoEnviado && b.pendentes === 0"
                 (click)="alternarBloco(b.coordenacaoId)"
               >
                 <div class="bloco-card-top">
@@ -229,6 +266,7 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
                 </div>
               </article>
             }
+            </div>
           </div>
         </section>
       }
@@ -832,8 +870,38 @@ export class DashboardComponent implements OnInit {
   observacaoBloco = signal('');
   enviandoBloco = signal(false);
 
+  @ViewChild('blocosTrack') blocosTrackRef?: ElementRef<HTMLElement>;
+
+  podeRolarEsq = signal(false);
+  podeRolarDir = signal(false);
+  temScrollBlocos = signal(false);
+
   sextaSemana = computed(() => somarDias(this.semanaSelecionada(), 4));
   blocos = computed(() => this.resumo()?.blocos ?? []);
+
+  blocosOrdenados = computed<BlocoCoordenacaoResumo[]>(() => {
+    const lista = [...this.blocos()];
+    return lista.sort((a, b) => {
+      const demandasA = (a.aguardandoLiberacao ?? 0) + (a.aguardandoEdicao ?? 0);
+      const demandasB = (b.aguardandoLiberacao ?? 0) + (b.aguardandoEdicao ?? 0);
+
+      // 1º: Blocos com demandas pendentes (atraso ou edição) sempre vêm primeiro
+      const temDemA = demandasA > 0 ? 1 : 0;
+      const temDemB = demandasB > 0 ? 1 : 0;
+      if (temDemA !== temDemB) return temDemB - temDemA;
+      if (demandasA !== demandasB) return demandasB - demandasA;
+
+      // 2º: Blocos ainda não enviados ao Diretor vêm antes dos já enviados
+      if (a.blocoEnviado !== b.blocoEnviado) return a.blocoEnviado ? 1 : -1;
+
+      // 3º: Maior número de pendentes primeiro
+      if (a.pendentes !== b.pendentes) return b.pendentes - a.pendentes;
+
+      // 4º: Ordem alfabética como desempate
+      return a.coordenacaoNome.localeCompare(b.coordenacaoNome, 'pt-BR');
+    });
+  });
+
   minhaCoordenacaoBloco = computed<BlocoCoordenacaoResumo | null>(() => this.blocos()[0] ?? null);
 
   blocoSelecionado = computed<BlocoCoordenacaoResumo | null>(() => {
@@ -948,8 +1016,55 @@ export class DashboardComponent implements OnInit {
     return Math.round(((b.entreguesNoPrazo + b.entreguesForaDoPrazo) / b.totalMembros) * 100);
   }
 
+  @HostListener('window:resize')
+  aoRedimensionar(): void {
+    this.atualizarEstadoScrollBlocos();
+  }
+
+  selecionarCoordenacaoFiltro(coordenacaoId: string): void {
+    this.filtroCoordenacaoId.set(coordenacaoId);
+    if (coordenacaoId !== 'TODAS') {
+      this.centralizarBlocoNoCarrossel(coordenacaoId);
+    }
+  }
+
   alternarBloco(coordenacaoId: string): void {
-    this.filtroCoordenacaoId.set(this.filtroCoordenacaoId() === coordenacaoId ? 'TODAS' : coordenacaoId);
+    const proximo = this.filtroCoordenacaoId() === coordenacaoId ? 'TODAS' : coordenacaoId;
+    this.filtroCoordenacaoId.set(proximo);
+    if (proximo !== 'TODAS') {
+      this.centralizarBlocoNoCarrossel(proximo);
+    }
+  }
+
+  scrollBlocos(direcao: -1 | 1): void {
+    const el = this.blocosTrackRef?.nativeElement;
+    if (!el) return;
+    const passo = Math.max(300, Math.round(el.clientWidth * 0.75));
+    el.scrollBy({ left: direcao * passo, behavior: 'smooth' });
+  }
+
+  atualizarEstadoScrollBlocos(): void {
+    const el = this.blocosTrackRef?.nativeElement;
+    if (!el) {
+      this.podeRolarEsq.set(false);
+      this.podeRolarDir.set(false);
+      this.temScrollBlocos.set(false);
+      return;
+    }
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    this.temScrollBlocos.set(maxScroll > 6);
+    this.podeRolarEsq.set(el.scrollLeft > 4);
+    this.podeRolarDir.set(el.scrollLeft < maxScroll - 4);
+  }
+
+  private centralizarBlocoNoCarrossel(coordenacaoId: string): void {
+    setTimeout(() => {
+      const el = this.blocosTrackRef?.nativeElement;
+      if (!el) return;
+      const card = el.querySelector(`[data-coord-id="${coordenacaoId}"]`) as HTMLElement | null;
+      card?.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+      this.atualizarEstadoScrollBlocos();
+    }, 0);
   }
 
   barH(valor: number): number {
@@ -971,6 +1086,7 @@ export class DashboardComponent implements OnInit {
     this.dashboardService.obterResumoSemanal(this.semanaSelecionada()).subscribe((res) => {
       this.resumo.set(res);
       this.prefs.aguardandoLiberacaoCount.set((res.aguardandoLiberacao ?? 0) + (res.aguardandoEdicao ?? 0));
+      setTimeout(() => this.atualizarEstadoScrollBlocos(), 50);
     });
   }
 

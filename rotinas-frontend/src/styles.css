@@ -1,4 +1,4 @@
-﻿/* ============================================================================
+/* ============================================================================
    Sistema de Design Institucional — Diretoria de Ensino
    Paleta Formal: Azul Institucional, Verde Esmeralda, Amarelo Âmbar e Laranja
    Tipografia: Plus Jakarta Sans (títulos/KPIs) + Inter (corpo/tabelas)
@@ -1693,13 +1693,87 @@ button:disabled { opacity: 0.48; cursor: not-allowed; }
   font-size: 1.04rem;
 }
 
-.blocos-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+.blocos-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.carousel-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.carousel-controls.hidden-controls {
+  display: none;
+}
+
+.carousel-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 999px;
+}
+
+.blocos-carousel-shell {
+  position: relative;
+}
+
+.blocos-carousel-shell::before,
+.blocos-carousel-shell::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 10px;
+  width: 28px;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.blocos-carousel-shell::before {
+  left: 0;
+  background: linear-gradient(90deg, var(--bg) 0%, transparent 100%);
+}
+
+.blocos-carousel-shell::after {
+  right: 0;
+  background: linear-gradient(270deg, var(--bg) 0%, transparent 100%);
+}
+
+.blocos-carousel-shell.fade-left::before { opacity: 1; }
+.blocos-carousel-shell.fade-right::after { opacity: 1; }
+
+.blocos-carousel {
+  display: flex;
+  flex-wrap: nowrap;
   gap: 0.9rem;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+  padding: 4px 4px 10px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.blocos-carousel::-webkit-scrollbar {
+  height: 6px;
+}
+.blocos-carousel::-webkit-scrollbar-track {
+  background: transparent;
+}
+.blocos-carousel::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
 }
 
 .bloco-card {
+  flex: 0 0 305px;
+  scroll-snap-align: start;
   margin-bottom: 0;
   cursor: pointer;
   border-top: 3px solid var(--primary);
@@ -1707,6 +1781,24 @@ button:disabled { opacity: 0.48; cursor: not-allowed; }
   display: flex;
   flex-direction: column;
   gap: 0.85rem;
+}
+
+.bloco-card.bloco-urgent {
+  border-top-color: var(--orange);
+}
+
+.bloco-card.bloco-pending {
+  border-top-color: var(--yellow-bright);
+}
+
+.bloco-card.bloco-done {
+  border-top-color: var(--green-bright);
+}
+
+@media (max-width: 480px) {
+  .bloco-card {
+    flex: 0 0 min(86vw, 305px);
+  }
 }
 
 .bloco-card:hover {
@@ -1790,4 +1882,3 @@ button:disabled { opacity: 0.48; cursor: not-allowed; }
     width: 100%;
   }
 }
-
