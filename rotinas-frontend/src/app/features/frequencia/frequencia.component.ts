@@ -122,7 +122,8 @@ export class FrequenciaComponent implements OnInit {
   divisoesDisponiveis = computed(() => {
     const set = new Set<string>();
     for (const u of this.equipe()) {
-      if ((u.coordenacaoNome || u.divisao) && (u.coordenacaoNome || u.divisao).trim()) set.add((u.coordenacaoNome || u.divisao).trim());
+      const nomeCoord = (u.coordenacaoNome || u.divisao || '').trim();
+      if (nomeCoord) set.add(nomeCoord);
     }
     return [...set].sort();
   });
@@ -141,7 +142,7 @@ export class FrequenciaComponent implements OnInit {
         g = {
           supervisor: v.supervisor,
           funcao: info?.funcao === 'COORDENADOR' ? 'Coordenador' : 'Supervisor',
-          divisao: info?.divisao ?? null,
+          divisao: info?.coordenacaoNome ?? info?.divisao ?? v.coordenacaoNome ?? null,
           totalVisitas: 0,
           escolas: []
         };

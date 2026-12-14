@@ -40,8 +40,8 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
           <h2>
             @if (auth.isCoordenador()) {
               {{ minhaCoordenacaoBloco()?.coordenacaoNome || auth.user()?.coordenacaoNome || 'Minha Coordenação' }}
-            } @else if (blocoSelecionado(); as b) {
-              Bloco: {{ b.coordenacaoNome }}
+            } @else if (blocoSelecionado()) {
+              Bloco: {{ blocoSelecionado()!.coordenacaoNome }}
             } @else {
               Entregas da Semana
             }
@@ -834,7 +834,7 @@ export class DashboardComponent implements OnInit {
 
   sextaSemana = computed(() => somarDias(this.semanaSelecionada(), 4));
   blocos = computed(() => this.resumo()?.blocos ?? []);
-  minhaCoordenacaoBloco = computed(() => this.blocos()[0] ?? null);
+  minhaCoordenacaoBloco = computed<BlocoCoordenacaoResumo | null>(() => this.blocos()[0] ?? null);
 
   blocoSelecionado = computed<BlocoCoordenacaoResumo | null>(() => {
     const id = this.filtroCoordenacaoId();

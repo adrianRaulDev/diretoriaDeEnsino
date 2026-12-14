@@ -341,6 +341,7 @@ export class SolicitacoesComponent implements OnInit {
     const mapa: Record<StatusRotina, string> = {
       ENTREGUE_NO_PRAZO: 'Entregue no Prazo',
       ENTREGUE_FORA_DO_PRAZO: 'Entregue Fora do Prazo (Com Atraso)',
+      ENVIADO_COORDENACAO: 'Na Coordenação',
       AGUARDANDO_LIBERACAO: 'Aguardando Liberação de Atraso',
       LIBERADO_ATRASO: 'Liberado para Envio com Atraso',
       RASCUNHO: 'Pendente',
