@@ -20,6 +20,7 @@ import com.sistema.rotinas.repository.CoordenacaoRepository;
 import com.sistema.rotinas.repository.EnvioCoordenacaoRepository;
 import com.sistema.rotinas.repository.RotinaSemanalRepository;
 import com.sistema.rotinas.repository.UsuarioRepository;
+import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
@@ -51,6 +52,7 @@ public class CoordenacaoService {
     private final RotinaSemanalRepository rotinaRepository;
     private final ConfiguracaoPrazoService configuracaoPrazoService;
     private final NotificacaoService notificacaoService;
+    private final EntityManager entityManager;
 
     @Transactional(readOnly = true)
     public List<CoordenacaoOpcaoDto> listarAtivasPublicas() {
@@ -124,6 +126,64 @@ public class CoordenacaoService {
         usuarioRepository.saveAll(membros);
 
         return toResponse(salva);
+    }
+
+    @Transactional
+    public void excluir(UUID coordenacaoId, Usuario adminLogado) {
+        if (adminLogado == null || adminLogado.getPerfil() != Perfil.ADMIN) {
+            throw new AccessDeniedException("Somente administradores podem excluir coordenações.");
+        }
+
+        coordenacaoRepository.findById(coordenacaoId)
+            .orElseThrow(() -> new EntityNotFoundException("Coordenação não encontrada."));
+
+        entityManager.flush();
+
+        // 1. Evita rotinas presas (órfãs lógicas) em ENVIADO_COORDENACAO de uma coordenação removida:
+        //    retorna para RASCUNHO para que o funcionário possa editar/enviar normalmente.
+        executarLimpeza(
+            "UPDATE rotinas_semanais "
+                + "SET status = 'RASCUNHO', data_envio_coordenacao = NULL, prazo_interno_limite = NULL, atraso_prazo_interno = FALSE "
+                + "WHERE status = 'ENVIADO_COORDENACAO' "
+                + "AND usuario_id IN (SELECT id FROM usuarios WHERE coordenacao_id = :cid)",
+            coordenacaoId
+        );
+
+        // 2. Limpa prazo interno nos rascunhos abertos dos membros desta coordenação
+        executarLimpeza(
+            "UPDATE rotinas_semanais "
+                + "SET prazo_interno_limite = NULL, atraso_prazo_interno = FALSE "
+                + "WHERE status = 'RASCUNHO' "
+                + "AND usuario_id IN (SELECT id FROM usuarios WHERE coordenacao_id = :cid)",
+            coordenacaoId
+        );
+
+        // 3. Limpa vínculo (e texto legado divisao) dos usuários e solicitações pendentes para evitar rótulos fantasmas
+        executarLimpeza(
+            "UPDATE usuarios SET coordenacao_id = NULL, divisao = NULL WHERE coordenacao_id = :cid",
+            coordenacaoId
+        );
+        executarLimpeza(
+            "UPDATE solicitacoes_acesso SET coordenacao_solicitada_id = NULL, divisao_solicitada = NULL "
+                + "WHERE coordenacao_solicitada_id = :cid AND status = 'PENDENTE'",
+            coordenacaoId
+        );
+        executarLimpeza(
+            "UPDATE solicitacoes_acesso SET coordenacao_solicitada_id = NULL WHERE coordenacao_solicitada_id = :cid",
+            coordenacaoId
+        );
+
+        // 4. Remove histórico de envios de bloco da coordenação e a própria coordenação
+        executarLimpeza("DELETE FROM envios_coordenacao WHERE coordenacao_id = :cid", coordenacaoId);
+        executarLimpeza("DELETE FROM coordenacoes WHERE id = :cid", coordenacaoId);
+
+        entityManager.clear();
+    }
+
+    private void executarLimpeza(String sql, UUID coordenacaoId) {
+        entityManager.createNativeQuery(sql)
+            .setParameter("cid", coordenacaoId)
+            .executeUpdate();
     }
 
     @Transactional(readOnly = true)

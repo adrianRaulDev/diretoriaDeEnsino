@@ -2,6 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AdminService } from '../../core/services/admin.service';
+import { AuthService } from '../../core/services/auth.service';
 import { DashboardService } from '../../core/services/dashboard.service';
 import { AppPreferencesService } from '../../core/services/app-preferences.service';
 import { ToastService } from '../../core/services/toast.service';
@@ -134,6 +135,11 @@ type AdminTab = 'COORDENACOES' | 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZ
                       <button type="button" class="btn-xs btn-ghost" (click)="alternarStatusCoordenacao(c)">
                         {{ c.ativa ? 'Inativar' : 'Ativar' }}
                       </button>
+                      @if (auth.perfil() === 'ADMIN') {
+                        <button type="button" class="btn-xs btn-danger" (click)="abrirModalExcluirCoordenacao(c)">
+                          Excluir
+                        </button>
+                      }
                     </div>
                   </td>
                 </tr>
@@ -244,6 +250,11 @@ type AdminTab = 'COORDENACOES' | 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZ
                         {{ u.ativo ? 'Inativar' : 'Ativar' }}
                       </button>
                       <button type="button" class="btn-xs btn-warning" (click)="resetarSenha(u)">Resetar Senha</button>
+                      @if (auth.perfil() === 'ADMIN' && u.id !== auth.user()?.id) {
+                        <button type="button" class="btn-xs btn-danger" (click)="abrirModalExcluirUsuario(u)">
+                          Excluir
+                        </button>
+                      }
                     </div>
                   </td>
                 </tr>
@@ -332,7 +343,7 @@ type AdminTab = 'COORDENACOES' | 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZ
                 <th>Escola</th>
                 <th>Endereço</th>
                 <th>Status</th>
-                <th style="text-align:right;">Ação</th>
+                <th style="text-align:right;">Ações</th>
               </tr>
             </thead>
             <tbody>
@@ -345,10 +356,17 @@ type AdminTab = 'COORDENACOES' | 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZ
                       {{ e.ativa ? 'Ativa' : 'Inativa' }}
                     </span>
                   </td>
-                  <td class="card-actions-cell" data-label="Ação" style="text-align:right;">
-                    <button type="button" class="btn-xs btn-ghost" (click)="alternarStatusEscola(e)">
-                      {{ e.ativa ? 'Inativar' : 'Ativar' }}
-                    </button>
+                  <td class="card-actions-cell" data-label="Ações" style="text-align:right;">
+                    <div class="actions-col" style="justify-content:flex-end;">
+                      <button type="button" class="btn-xs btn-ghost" (click)="alternarStatusEscola(e)">
+                        {{ e.ativa ? 'Inativar' : 'Ativar' }}
+                      </button>
+                      @if (auth.perfil() === 'ADMIN') {
+                        <button type="button" class="btn-xs btn-danger" (click)="abrirModalExcluirEscola(e)">
+                          Excluir
+                        </button>
+                      }
+                    </div>
                   </td>
                 </tr>
               }
@@ -557,11 +575,141 @@ type AdminTab = 'COORDENACOES' | 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZ
         </div>
       </section>
     }
+
+    <!-- Modal de Confirmação de Exclusão de Usuário (somente ADMIN) -->
+    @if (auth.perfil() === 'ADMIN' && usuarioParaExcluir(); as alvo) {
+      <div class="modal-backdrop no-print" (click)="fecharModalExcluirUsuario()">
+        <div class="modal" style="max-width: 480px;" (click)="$event.stopPropagation()">
+          <div class="modal-header">
+            <div>
+              <span class="eyebrow" style="color: var(--danger);">EXCLUSÃO DEFINITIVA</span>
+              <h3>Excluir Usuário</h3>
+            </div>
+            <button type="button" class="btn-ghost btn-sm" [disabled]="excluindoUsuario()" (click)="fecharModalExcluirUsuario()">
+              Fechar
+            </button>
+          </div>
+
+          <p style="margin-top: 0;">
+            Tem certeza que deseja excluir permanentemente o usuário abaixo?
+          </p>
+
+          <div class="delete-user-box">
+            <strong>{{ alvo.nome }}</strong>
+            <span class="muted">{{ alvo.email }}</span>
+            <small class="muted">
+              Perfil: {{ alvo.perfil }}{{ alvo.funcao ? ' (' + alvo.funcao + ')' : '' }}
+              @if (alvo.coordenacaoNome || alvo.divisao) {
+                · Coordenação: {{ alvo.coordenacaoNome || alvo.divisao }}
+              }
+            </small>
+          </div>
+
+          <div class="alert alert-danger" style="margin-top: 0.9rem;">
+            <strong>Atenção:</strong> esta ação não pode ser desfeita. Todas as rotinas semanais,
+            histórico de versões, vínculos de escolas e notificações deste usuário serão removidos do banco de dados.
+          </div>
+
+          <div class="modal-actions" style="margin-top: 1.25rem; justify-content: flex-end;">
+            <button type="button" class="btn-ghost" [disabled]="excluindoUsuario()" (click)="fecharModalExcluirUsuario()">
+              Cancelar
+            </button>
+            <button type="button" class="btn-danger" [disabled]="excluindoUsuario()" (click)="confirmarExclusaoUsuario()">
+              {{ excluindoUsuario() ? 'Excluindo...' : 'Confirmar Exclusão' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+
+    <!-- Modal de Confirmação de Exclusão de Escola (somente ADMIN) -->
+    @if (auth.perfil() === 'ADMIN' && escolaParaExcluir(); as escAlvo) {
+      <div class="modal-backdrop no-print" (click)="fecharModalExcluirEscola()">
+        <div class="modal" style="max-width: 480px;" (click)="$event.stopPropagation()">
+          <div class="modal-header">
+            <div>
+              <span class="eyebrow" style="color: var(--danger);">EXCLUSÃO DEFINITIVA</span>
+              <h3>Excluir Escola</h3>
+            </div>
+            <button type="button" class="btn-ghost btn-sm" [disabled]="excluindoEscola()" (click)="fecharModalExcluirEscola()">
+              Fechar
+            </button>
+          </div>
+
+          <p style="margin-top: 0;">
+            Tem certeza que deseja excluir permanentemente a escola abaixo?
+          </p>
+
+          <div class="delete-user-box">
+            <strong>{{ escAlvo.nome }}</strong>
+            <span class="muted">{{ escAlvo.endereco || 'Endereço não informado' }}</span>
+          </div>
+
+          <div class="alert alert-danger" style="margin-top: 0.9rem;">
+            <strong>Impacto da exclusão:</strong> os vínculos com supervisores serão removidos e a escola deixará de aparecer na Frequência de Visitas.
+            As rotinas já enviadas preservam o nome do local no histórico (sem deixar registros órfãos).
+            Se quiser apenas arquivar mantendo os indicadores mensais, prefira <strong>Inativar</strong>.
+          </div>
+
+          <div class="modal-actions" style="margin-top: 1.25rem; justify-content: flex-end;">
+            <button type="button" class="btn-ghost" [disabled]="excluindoEscola()" (click)="fecharModalExcluirEscola()">
+              Cancelar
+            </button>
+            <button type="button" class="btn-danger" [disabled]="excluindoEscola()" (click)="confirmarExclusaoEscola()">
+              {{ excluindoEscola() ? 'Excluindo...' : 'Confirmar Exclusão' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+
+    <!-- Modal de Confirmação de Exclusão de Coordenação (somente ADMIN) -->
+    @if (auth.perfil() === 'ADMIN' && coordenacaoParaExcluir(); as coordAlvo) {
+      <div class="modal-backdrop no-print" (click)="fecharModalExcluirCoordenacao()">
+        <div class="modal" style="max-width: 500px;" (click)="$event.stopPropagation()">
+          <div class="modal-header">
+            <div>
+              <span class="eyebrow" style="color: var(--danger);">EXCLUSÃO DEFINITIVA</span>
+              <h3>Excluir Coordenação</h3>
+            </div>
+            <button type="button" class="btn-ghost btn-sm" [disabled]="excluindoCoordenacao()" (click)="fecharModalExcluirCoordenacao()">
+              Fechar
+            </button>
+          </div>
+
+          <p style="margin-top: 0;">
+            Tem certeza que deseja excluir permanentemente a coordenação abaixo?
+          </p>
+
+          <div class="delete-user-box">
+            <strong>{{ coordAlvo.nome }}</strong>
+            <span class="muted">Coordenador(a): {{ coordAlvo.coordenadorNome || 'Sem coordenador' }}</span>
+            <small class="muted">Membros ativos vinculados: <strong>{{ coordAlvo.totalMembros }}</strong></small>
+          </div>
+
+          <div class="alert alert-danger" style="margin-top: 0.9rem;">
+            <strong>Impacto da exclusão:</strong> os {{ coordAlvo.totalMembros }} membro(s) vinculado(s) ficarão como <strong>Sem coordenação</strong>
+            para reatribuição posterior, o histórico de envios de bloco será removido e eventuais rotinas em <em>Na Coordenação</em>
+            retornarão automaticamente para <em>Rascunho</em> (sem ficarem travadas). Rotinas já entregues à Diretoria permanecem salvas.
+          </div>
+
+          <div class="modal-actions" style="margin-top: 1.25rem; justify-content: flex-end;">
+            <button type="button" class="btn-ghost" [disabled]="excluindoCoordenacao()" (click)="fecharModalExcluirCoordenacao()">
+              Cancelar
+            </button>
+            <button type="button" class="btn-danger" [disabled]="excluindoCoordenacao()" (click)="confirmarExclusaoCoordenacao()">
+              {{ excluindoCoordenacao() ? 'Excluindo...' : 'Confirmar Exclusão' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    }
   `
 })
 export class AdminComponent implements OnInit {
   private fb = inject(FormBuilder);
   private adminService = inject(AdminService);
+  auth = inject(AuthService);
   private dashboardService = inject(DashboardService);
   private prefs = inject(AppPreferencesService);
   private toast = inject(ToastService);
@@ -584,6 +732,12 @@ export class AdminComponent implements OnInit {
   usuarios = signal<UsuarioResponse[]>([]);
   escolas = signal<EscolaResponse[]>([]);
   solicitacoes = signal<SolicitacaoAcessoResponse[]>([]);
+  usuarioParaExcluir = signal<UsuarioResponse | null>(null);
+  excluindoUsuario = signal(false);
+  escolaParaExcluir = signal<EscolaResponse | null>(null);
+  excluindoEscola = signal(false);
+  coordenacaoParaExcluir = signal<CoordenacaoResponse | null>(null);
+  excluindoCoordenacao = signal(false);
 
   prazoDiaOffset = signal(0);
   prazoHora = signal('12:00');
@@ -938,6 +1092,93 @@ export class AdminComponent implements OnInit {
     this.adminService.resetarSenha(u.id, nova).subscribe({
       next: () => this.toast.success(`Senha de ${u.nome} atualizada!`),
       error: (err) => this.toast.error(err.error?.message || 'Erro ao atualizar senha.')
+    });
+  }
+
+  abrirModalExcluirUsuario(u: UsuarioResponse): void {
+    if (this.auth.perfil() !== 'ADMIN' || u.id === this.auth.user()?.id) return;
+    this.usuarioParaExcluir.set(u);
+  }
+
+  fecharModalExcluirUsuario(): void {
+    if (this.excluindoUsuario()) return;
+    this.usuarioParaExcluir.set(null);
+  }
+
+  abrirModalExcluirEscola(e: EscolaResponse): void {
+    if (this.auth.perfil() !== 'ADMIN') return;
+    this.escolaParaExcluir.set(e);
+  }
+
+  fecharModalExcluirEscola(): void {
+    if (this.excluindoEscola()) return;
+    this.escolaParaExcluir.set(null);
+  }
+
+  confirmarExclusaoEscola(): void {
+    const alvo = this.escolaParaExcluir();
+    if (!alvo || this.auth.perfil() !== 'ADMIN') return;
+
+    this.excluindoEscola.set(true);
+    this.adminService.excluirEscola(alvo.id).subscribe({
+      next: () => {
+        this.excluindoEscola.set(false);
+        this.escolaParaExcluir.set(null);
+        this.carregarDados();
+        this.toast.success(`Escola "${alvo.nome}" excluída permanentemente.`);
+      },
+      error: (err) => {
+        this.excluindoEscola.set(false);
+        this.toast.error(err.error?.message || 'Erro ao excluir escola.');
+      }
+    });
+  }
+
+  abrirModalExcluirCoordenacao(c: CoordenacaoResponse): void {
+    if (this.auth.perfil() !== 'ADMIN') return;
+    this.coordenacaoParaExcluir.set(c);
+  }
+
+  fecharModalExcluirCoordenacao(): void {
+    if (this.excluindoCoordenacao()) return;
+    this.coordenacaoParaExcluir.set(null);
+  }
+
+  confirmarExclusaoCoordenacao(): void {
+    const alvo = this.coordenacaoParaExcluir();
+    if (!alvo || this.auth.perfil() !== 'ADMIN') return;
+
+    this.excluindoCoordenacao.set(true);
+    this.adminService.excluirCoordenacao(alvo.id).subscribe({
+      next: () => {
+        this.excluindoCoordenacao.set(false);
+        this.coordenacaoParaExcluir.set(null);
+        this.carregarDados();
+        this.toast.success(`Coordenação "${alvo.nome}" excluída permanentemente.`);
+      },
+      error: (err) => {
+        this.excluindoCoordenacao.set(false);
+        this.toast.error(err.error?.message || 'Erro ao excluir coordenação.');
+      }
+    });
+  }
+
+  confirmarExclusaoUsuario(): void {
+    const alvo = this.usuarioParaExcluir();
+    if (!alvo || this.auth.perfil() !== 'ADMIN') return;
+
+    this.excluindoUsuario.set(true);
+    this.adminService.excluirUsuario(alvo.id).subscribe({
+      next: () => {
+        this.excluindoUsuario.set(false);
+        this.usuarioParaExcluir.set(null);
+        this.carregarDados();
+        this.toast.success(`Usuário ${alvo.nome} excluído permanentemente.`);
+      },
+      error: (err) => {
+        this.excluindoUsuario.set(false);
+        this.toast.error(err.error?.message || 'Erro ao excluir usuário.');
+      }
     });
   }
 

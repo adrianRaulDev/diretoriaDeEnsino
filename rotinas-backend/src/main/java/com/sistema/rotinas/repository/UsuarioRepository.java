@@ -26,6 +26,8 @@ public interface UsuarioRepository extends JpaRepository<Usuario, UUID> {
 
     long countByCoordenacaoIdAndAtivoTrue(UUID coordenacaoId);
 
+    long countByPerfil(Perfil perfil);
+
     @EntityGraph(attributePaths = {"escolasVinculadas", "coordenacao"})
     @Query("SELECT u FROM Usuario u ORDER BY u.nome ASC")
     List<Usuario> findAllWithEscolas();

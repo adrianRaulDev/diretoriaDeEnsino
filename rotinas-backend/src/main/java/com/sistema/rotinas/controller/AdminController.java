@@ -46,6 +46,16 @@ public class AdminController {
         return ResponseEntity.ok(coordenacaoService.atualizar(coordenacaoId, req));
     }
 
+    @DeleteMapping("/coordenacoes/{coordenacaoId}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Void> excluirCoordenacao(
+        @PathVariable UUID coordenacaoId,
+        @AuthenticationPrincipal Usuario admin
+    ) {
+        coordenacaoService.excluir(coordenacaoId, admin);
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/usuarios")
     public ResponseEntity<List<UsuarioResponse>> listarUsuarios() {
         return ResponseEntity.ok(adminService.listarUsuarios());
@@ -73,6 +83,16 @@ public class AdminController {
         return ResponseEntity.noContent().build();
     }
 
+    @DeleteMapping("/usuarios/{usuarioId}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Void> excluirUsuario(
+        @PathVariable UUID usuarioId,
+        @AuthenticationPrincipal Usuario admin
+    ) {
+        adminService.excluirUsuario(usuarioId, admin);
+        return ResponseEntity.noContent().build();
+    }
+
     @PutMapping("/usuarios/{usuarioId}/escolas")
     public ResponseEntity<UsuarioResponse> vincularEscolas(
         @PathVariable UUID usuarioId,
@@ -97,6 +117,16 @@ public class AdminController {
         @RequestBody @Valid EscolaUpdateRequest req
     ) {
         return ResponseEntity.ok(adminService.atualizarEscola(escolaId, req));
+    }
+
+    @DeleteMapping("/escolas/{escolaId}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Void> excluirEscola(
+        @PathVariable UUID escolaId,
+        @AuthenticationPrincipal Usuario admin
+    ) {
+        adminService.excluirEscola(escolaId, admin);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/solicitacoes")

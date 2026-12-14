@@ -15,7 +15,9 @@ import com.sistema.rotinas.repository.CoordenacaoRepository;
 import com.sistema.rotinas.repository.EscolaRepository;
 import com.sistema.rotinas.repository.SolicitacaoAcessoRepository;
 import com.sistema.rotinas.repository.UsuarioRepository;
+import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityNotFoundException;
+import org.springframework.security.access.AccessDeniedException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -42,6 +44,7 @@ public class AdminService {
     private final EmailService emailService;
     private final EmailTemplateService templateService;
     private final DomainMapper mapper;
+    private final EntityManager entityManager;
 
     @Transactional(readOnly = true)
     public List<UsuarioResponse> listarUsuarios() {
@@ -129,6 +132,61 @@ public class AdminService {
     }
 
     @Transactional
+    public void excluirUsuario(UUID usuarioId, Usuario adminLogado) {
+        if (adminLogado == null || adminLogado.getPerfil() != Perfil.ADMIN) {
+            throw new AccessDeniedException("Somente administradores podem excluir usuários.");
+        }
+
+        Usuario usuario = usuarioRepository.findById(usuarioId)
+            .orElseThrow(() -> new EntityNotFoundException("Usuário não encontrado."));
+
+        if (usuario.getId().equals(adminLogado.getId())) {
+            throw new BusinessException("Você não pode excluir o próprio usuário administrador autenticado.");
+        }
+
+        if (usuario.getPerfil() == Perfil.ADMIN && usuarioRepository.countByPerfil(Perfil.ADMIN) <= 1) {
+            throw new BusinessException("Não é possível excluir o único administrador do sistema.");
+        }
+
+        entityManager.flush();
+
+        // 1. Limpa referências opcionais que apontam para o usuário
+        executarLimpeza("UPDATE configuracoes_prazo SET atualizado_por = NULL WHERE atualizado_por = :uid", usuarioId);
+        executarLimpeza("UPDATE solicitacoes_acesso SET analisado_por = NULL WHERE analisado_por = :uid", usuarioId);
+        executarLimpeza("UPDATE envios_coordenacao SET enviado_por = NULL WHERE enviado_por = :uid", usuarioId);
+        executarLimpeza("UPDATE coordenacoes SET coordenador_id = NULL WHERE coordenador_id = :uid", usuarioId);
+        executarLimpeza("UPDATE rotinas_semanais SET liberado_por = NULL WHERE liberado_por = :uid", usuarioId);
+        executarLimpeza("UPDATE rotinas_semanais SET edicao_analisada_por = NULL WHERE edicao_analisada_por = :uid", usuarioId);
+
+        // 2. Remove notificações, versões, itens e rotinas vinculadas ao usuário
+        executarLimpeza(
+            "DELETE FROM notificacoes WHERE destinatario_id = :uid "
+                + "OR rotina_id IN (SELECT id FROM rotinas_semanais WHERE usuario_id = :uid)",
+            usuarioId
+        );
+        executarLimpeza(
+            "DELETE FROM rotina_versoes WHERE rotina_id IN (SELECT id FROM rotinas_semanais WHERE usuario_id = :uid)",
+            usuarioId
+        );
+        executarLimpeza(
+            "DELETE FROM itens_rota WHERE rotina_id IN (SELECT id FROM rotinas_semanais WHERE usuario_id = :uid)",
+            usuarioId
+        );
+        executarLimpeza("DELETE FROM rotinas_semanais WHERE usuario_id = :uid", usuarioId);
+        executarLimpeza("DELETE FROM supervisor_escolas WHERE usuario_id = :uid", usuarioId);
+
+        // 3. Remove o usuário definitivamente
+        executarLimpeza("DELETE FROM usuarios WHERE id = :uid", usuarioId);
+        entityManager.clear();
+    }
+
+    private void executarLimpeza(String sql, UUID usuarioId) {
+        entityManager.createNativeQuery(sql)
+            .setParameter("uid", usuarioId)
+            .executeUpdate();
+    }
+
+    @Transactional
     public UsuarioResponse vincularEscolas(UUID usuarioId, Set<UUID> escolasIds) {
         Usuario usuario = usuarioRepository.findByIdWithEscolas(usuarioId)
             .orElseThrow(() -> new EntityNotFoundException("Usuário não encontrado."));
@@ -172,6 +230,25 @@ public class AdminService {
         escola.setAtiva(req.ativa());
 
         return mapper.toEscolaResponse(escolaRepository.save(escola));
+    }
+
+    @Transactional
+    public void excluirEscola(UUID escolaId, Usuario adminLogado) {
+        if (adminLogado == null || adminLogado.getPerfil() != Perfil.ADMIN) {
+            throw new AccessDeniedException("Somente administradores podem excluir escolas.");
+        }
+
+        escolaRepository.findById(escolaId)
+            .orElseThrow(() -> new EntityNotFoundException("Escola não encontrada."));
+
+        entityManager.flush();
+
+        // Preserva o texto de local_descricao nas rotinas históricas, removendo apenas a FK para evitar erro de integridade ou órfãos
+        executarLimpeza("UPDATE itens_rota SET escola_id = NULL WHERE escola_id = :uid", escolaId);
+        executarLimpeza("DELETE FROM supervisor_escolas WHERE escola_id = :uid", escolaId);
+        executarLimpeza("DELETE FROM escolas WHERE id = :uid", escolaId);
+
+        entityManager.clear();
     }
 
     @Transactional

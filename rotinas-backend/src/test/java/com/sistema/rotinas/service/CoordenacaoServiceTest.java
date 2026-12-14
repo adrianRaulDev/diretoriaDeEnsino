@@ -17,7 +17,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.Query;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -29,6 +32,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -43,6 +47,7 @@ class CoordenacaoServiceTest {
     @Mock private RotinaSemanalRepository rotinaRepository;
     @Mock private ConfiguracaoPrazoService configuracaoPrazoService;
     @Mock private NotificacaoService notificacaoService;
+    @Mock private EntityManager entityManager;
 
     @InjectMocks private CoordenacaoService coordenacaoService;
 
@@ -123,5 +128,35 @@ class CoordenacaoServiceTest {
             }
         }
         return r;
+    }
+
+    @Test
+    @DisplayName("Deve permitir ao ADMIN excluir coordenação limpando vínculos e destravando rotinas em ENVIADO_COORDENACAO")
+    void deveExcluirCoordenacaoSemDeixarOrfaos() {
+        UUID cid = UUID.randomUUID();
+        Usuario admin = Usuario.builder().id(UUID.randomUUID()).perfil(Perfil.ADMIN).ativo(true).build();
+        Coordenacao coord = Coordenacao.builder().id(cid).nome("Coord Teste").ativa(true).build();
+        Query mockQuery = mock(Query.class);
+
+        when(coordenacaoRepository.findById(cid)).thenReturn(Optional.of(coord));
+        when(entityManager.createNativeQuery(anyString())).thenReturn(mockQuery);
+        when(mockQuery.setParameter(eq("cid"), eq(cid))).thenReturn(mockQuery);
+        when(mockQuery.executeUpdate()).thenReturn(1);
+
+        coordenacaoService.excluir(cid, admin);
+
+        verify(entityManager).flush();
+        verify(entityManager, times(7)).createNativeQuery(anyString());
+        verify(entityManager).clear();
+    }
+
+    @Test
+    @DisplayName("Deve impedir exclusão de coordenação por usuário não-ADMIN")
+    void deveBloquearExclusaoDeCoordenacaoPorNaoAdmin() {
+        Usuario diretor = Usuario.builder().id(UUID.randomUUID()).perfil(Perfil.DIRETOR_ENSINO).ativo(true).build();
+
+        assertThatThrownBy(() -> coordenacaoService.excluir(UUID.randomUUID(), diretor))
+            .isInstanceOf(AccessDeniedException.class);
+        verifyNoInteractions(entityManager);
     }
 }

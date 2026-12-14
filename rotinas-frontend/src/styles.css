@@ -37,6 +37,11 @@
   --orange-soft: #FFF7ED;
   --orange-border: #FED7AA;
 
+  --danger: #B91C1C;
+  --danger-hover: #991B1B;
+  --danger-soft: #FEF2F2;
+  --danger-border: #FECACA;
+
   --yellow: #CA8A04;
   --yellow-bright: #EAB308;
   --yellow-soft: #FEFCE8;
@@ -78,6 +83,11 @@
   --orange-dark: #EA580C;
   --orange-soft: rgba(234, 88, 12, 0.16);
   --orange-border: rgba(251, 146, 60, 0.34);
+
+  --danger: #DC2626;
+  --danger-hover: #B91C1C;
+  --danger-soft: rgba(220, 38, 38, 0.16);
+  --danger-border: rgba(248, 113, 113, 0.35);
 
   --yellow: #FACC15;
   --yellow-bright: #EAB308;
@@ -500,6 +510,7 @@ a.btn,
 a.btn-primary,
 a.btn-success,
 a.btn-warning,
+a.btn-danger,
 a.btn-ghost {
   cursor: pointer; font: inherit; font-size: 0.88rem;
   border-radius: 8px; border: 1px solid transparent;
@@ -1881,4 +1892,28 @@ button:disabled { opacity: 0.48; cursor: not-allowed; }
   .coordenador-bloco-banner button {
     width: 100%;
   }
+}
+
+/* ============================================================================
+   v15: Botão Excluir Usuário (somente Administrador)
+   ============================================================================ */
+
+.btn-danger {
+  background: var(--danger);
+  color: #FFFFFF;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: var(--danger-hover);
+}
+
+.delete-user-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.85rem 1rem;
+  border-radius: 10px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  font-size: 0.88rem;
 }

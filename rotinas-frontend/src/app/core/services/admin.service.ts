@@ -40,6 +40,10 @@ export class AdminService {
     return this.http.put<CoordenacaoResponse>(`${this.base}/coordenacoes/${id}`, payload);
   }
 
+  excluirCoordenacao(coordenacaoId: string) {
+    return this.http.delete<void>(`${this.base}/coordenacoes/${coordenacaoId}`);
+  }
+
   listarUsuarios() {
     return this.http.get<UsuarioResponse[]>(`${this.base}/usuarios`);
   }
@@ -72,6 +76,10 @@ export class AdminService {
     return this.http.patch<void>(`${this.base}/usuarios/${usuarioId}/senha`, { novaSenha });
   }
 
+  excluirUsuario(usuarioId: string) {
+    return this.http.delete<void>(`${this.base}/usuarios/${usuarioId}`);
+  }
+
   vincularEscolas(usuarioId: string, escolasIds: string[]) {
     return this.http.put<UsuarioResponse>(`${this.base}/usuarios/${usuarioId}/escolas`, { escolasIds });
   }
@@ -86,6 +94,10 @@ export class AdminService {
 
   atualizarEscola(escolaId: string, payload: { nome: string; endereco?: string; ativa: boolean }) {
     return this.http.put<EscolaResponse>(`${this.base}/escolas/${escolaId}`, payload);
+  }
+
+  excluirEscola(escolaId: string) {
+    return this.http.delete<void>(`${this.base}/escolas/${escolaId}`);
   }
 
   listarSolicitacoes() {
