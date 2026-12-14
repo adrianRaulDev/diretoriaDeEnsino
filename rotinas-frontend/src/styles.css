@@ -1296,6 +1296,15 @@ button:disabled { opacity: 0.48; cursor: not-allowed; }
   background: var(--orange-soft);
 }
 
+.action-menu-item[data-tone="danger"] {
+  color: var(--danger);
+  font-weight: 600;
+}
+.action-menu-item[data-tone="danger"]:hover:not(:disabled) {
+  background: var(--danger-soft);
+}
+
+
 /* ============================================================================
    v11: Responsividade Mobile Completa (320px – 980px)
    ============================================================================ */

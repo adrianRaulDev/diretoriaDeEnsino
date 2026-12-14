@@ -4,7 +4,7 @@ import { CommonModule } from '@angular/common';
 export interface ActionMenuItem {
   id: string;
   label: string;
-  tone?: 'default' | 'primary' | 'success' | 'warning';
+  tone?: 'default' | 'primary' | 'success' | 'warning' | 'danger';
   dividerBefore?: boolean;
   disabled?: boolean;
 }

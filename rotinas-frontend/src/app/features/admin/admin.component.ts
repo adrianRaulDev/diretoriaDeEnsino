@@ -6,6 +6,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { DashboardService } from '../../core/services/dashboard.service';
 import { AppPreferencesService } from '../../core/services/app-preferences.service';
 import { ToastService } from '../../core/services/toast.service';
+import { ActionMenuComponent, ActionMenuItem } from '../../shared/action-menu.component';
 import {
   CoordenacaoResponse,
   EscolaResponse,
@@ -20,7 +21,7 @@ type AdminTab = 'COORDENACOES' | 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZ
 @Component({
   selector: 'app-admin',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, DatePipe],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, DatePipe, ActionMenuComponent],
   template: `
     <div class="page-header">
       <div>
@@ -130,17 +131,11 @@ type AdminTab = 'COORDENACOES' | 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZ
                     </span>
                   </td>
                   <td class="card-actions-cell" data-label="Ações" style="text-align:right;">
-                    <div class="actions-col" style="justify-content:flex-end;">
-                      <button type="button" class="btn-xs btn-ghost" (click)="renomearCoordenacao(c)">Renomear</button>
-                      <button type="button" class="btn-xs btn-ghost" (click)="alternarStatusCoordenacao(c)">
-                        {{ c.ativa ? 'Inativar' : 'Ativar' }}
-                      </button>
-                      @if (auth.perfil() === 'ADMIN') {
-                        <button type="button" class="btn-xs btn-danger" (click)="abrirModalExcluirCoordenacao(c)">
-                          Excluir
-                        </button>
-                      }
-                    </div>
+                    <app-action-menu
+                      label="Ações"
+                      [items]="acoesCoordenacao(c)"
+                      (action)="executarAcaoCoordenacao(c, $event)"
+                    />
                   </td>
                 </tr>
               } @empty {
@@ -244,18 +239,12 @@ type AdminTab = 'COORDENACOES' | 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZ
                       {{ u.ativo ? 'Ativo' : 'Inativo' }}
                     </span>
                   </td>
-                  <td class="card-actions-cell" data-label="Ações">
-                    <div class="actions-col" style="justify-content:flex-end;">
-                      <button type="button" class="btn-xs btn-ghost" (click)="alternarStatusUsuario(u)">
-                        {{ u.ativo ? 'Inativar' : 'Ativar' }}
-                      </button>
-                      <button type="button" class="btn-xs btn-warning" (click)="resetarSenha(u)">Resetar Senha</button>
-                      @if (auth.perfil() === 'ADMIN' && u.id !== auth.user()?.id) {
-                        <button type="button" class="btn-xs btn-danger" (click)="abrirModalExcluirUsuario(u)">
-                          Excluir
-                        </button>
-                      }
-                    </div>
+                  <td class="card-actions-cell" data-label="Ações" style="text-align:right;">
+                    <app-action-menu
+                      label="Ações"
+                      [items]="acoesUsuario(u)"
+                      (action)="executarAcaoUsuario(u, $event)"
+                    />
                   </td>
                 </tr>
               }
@@ -357,16 +346,11 @@ type AdminTab = 'COORDENACOES' | 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZ
                     </span>
                   </td>
                   <td class="card-actions-cell" data-label="Ações" style="text-align:right;">
-                    <div class="actions-col" style="justify-content:flex-end;">
-                      <button type="button" class="btn-xs btn-ghost" (click)="alternarStatusEscola(e)">
-                        {{ e.ativa ? 'Inativar' : 'Ativar' }}
-                      </button>
-                      @if (auth.perfil() === 'ADMIN') {
-                        <button type="button" class="btn-xs btn-danger" (click)="abrirModalExcluirEscola(e)">
-                          Excluir
-                        </button>
-                      }
-                    </div>
+                    <app-action-menu
+                      label="Ações"
+                      [items]="acoesEscola(e)"
+                      (action)="executarAcaoEscola(e, $event)"
+                    />
                   </td>
                 </tr>
               }
@@ -576,6 +560,195 @@ type AdminTab = 'COORDENACOES' | 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZ
       </section>
     }
 
+    <!-- Modal: Editar Coordenação -->
+    @if (coordenacaoEmEdicao(); as cEdit) {
+      <div class="modal-backdrop no-print" (click)="fecharModalEditarCoordenacao()">
+        <div class="modal" style="max-width: 520px;" (click)="$event.stopPropagation()">
+          <div class="modal-header">
+            <div>
+              <span class="eyebrow">EDIÇÃO DE COORDENAÇÃO</span>
+              <h3>Editar Coordenação</h3>
+            </div>
+            <button type="button" class="btn-ghost btn-sm" [disabled]="salvandoEdicao()" (click)="fecharModalEditarCoordenacao()">
+              Fechar
+            </button>
+          </div>
+
+          <form [formGroup]="editCoordForm" (ngSubmit)="salvarEdicaoCoordenacao()">
+            <div class="field">
+              <label>Nome da Coordenação *</label>
+              <input formControlName="nome" placeholder="Ex: Anos Iniciais" />
+            </div>
+
+            <div class="field">
+              <label>Coordenador Responsável</label>
+              <select formControlName="coordenadorId">
+                <option value="">Sem coordenador</option>
+                @for (u of potenciaisCoordenadores(); track u.id) {
+                  <option [value]="u.id">{{ u.nome }} ({{ u.funcao || u.perfil }})</option>
+                }
+              </select>
+            </div>
+
+            <div class="field-row">
+              <div class="field">
+                <label>Prazo Interno (Dia)</label>
+                <select formControlName="prazoInternoDiaOffset">
+                  @for (op of opcoesDiaPrazo; track op.offset) {
+                    <option [ngValue]="op.offset">{{ op.label }}</option>
+                  }
+                </select>
+              </div>
+              <div class="field">
+                <label>Prazo Interno (Hora)</label>
+                <input type="time" formControlName="prazoInternoHora" />
+              </div>
+            </div>
+
+            <label class="check-row" style="margin-bottom: 1rem;">
+              <input type="checkbox" formControlName="ativa" />
+              Coordenação ativa
+            </label>
+
+            <div class="modal-actions" style="justify-content: flex-end;">
+              <button type="button" class="btn-ghost" [disabled]="salvandoEdicao()" (click)="fecharModalEditarCoordenacao()">
+                Cancelar
+              </button>
+              <button type="submit" class="btn-primary" [disabled]="editCoordForm.invalid || salvandoEdicao()">
+                {{ salvandoEdicao() ? 'Salvando...' : 'Salvar Alterações' }}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    }
+
+    <!-- Modal: Editar Usuário -->
+    @if (usuarioEmEdicao(); as uEdit) {
+      <div class="modal-backdrop no-print" (click)="fecharModalEditarUsuario()">
+        <div class="modal" style="max-width: 520px;" (click)="$event.stopPropagation()">
+          <div class="modal-header">
+            <div>
+              <span class="eyebrow">EDIÇÃO DE USUÁRIO</span>
+              <h3>Editar Usuário</h3>
+            </div>
+            <button type="button" class="btn-ghost btn-sm" [disabled]="salvandoEdicao()" (click)="fecharModalEditarUsuario()">
+              Fechar
+            </button>
+          </div>
+
+          <form [formGroup]="editUsuarioForm" (ngSubmit)="salvarEdicaoUsuario()">
+            <div class="field">
+              <label>Nome completo *</label>
+              <input formControlName="nome" placeholder="Nome completo" />
+            </div>
+
+            <div class="field">
+              <label>E-mail (identificador da conta)</label>
+              <input [value]="uEdit.email" readonly />
+            </div>
+
+            <div class="field-row">
+              <div class="field">
+                <label>Perfil *</label>
+                <select formControlName="perfil" (change)="aoAlterarPerfilEdicao()">
+                  <option value="SUPERVISOR">Coordenador / Supervisor</option>
+                  <option value="DIRETOR_ENSINO">Diretor(a) de Ensino</option>
+                  <option value="ADMIN">Admin</option>
+                </select>
+              </div>
+
+              @if (editUsuarioForm.controls.perfil.value === 'SUPERVISOR') {
+                <div class="field">
+                  <label>Função *</label>
+                  <select formControlName="funcao">
+                    <option value="SUPERVISOR">Supervisor</option>
+                    <option value="COORDENADOR">Coordenador</option>
+                  </select>
+                </div>
+              }
+            </div>
+
+            @if (editUsuarioForm.controls.perfil.value === 'SUPERVISOR') {
+              <div class="field">
+                <label>Coordenação</label>
+                <select formControlName="coordenacaoId">
+                  <option value="">Sem coordenação</option>
+                  @for (c of coordenacoesAtivas(); track c.id) {
+                    <option [value]="c.id">{{ c.nome }}</option>
+                  }
+                </select>
+              </div>
+            }
+
+            <label class="check-row" style="margin-bottom: 1rem;">
+              <input
+                type="checkbox"
+                formControlName="ativo"
+                [disabled]="uEdit.id === auth.user()?.id"
+              />
+              Usuário ativo
+              @if (uEdit.id === auth.user()?.id) {
+                <small class="muted">(você não pode inativar sua própria conta)</small>
+              }
+            </label>
+
+            <div class="modal-actions" style="justify-content: flex-end;">
+              <button type="button" class="btn-ghost" [disabled]="salvandoEdicao()" (click)="fecharModalEditarUsuario()">
+                Cancelar
+              </button>
+              <button type="submit" class="btn-primary" [disabled]="editUsuarioForm.invalid || salvandoEdicao()">
+                {{ salvandoEdicao() ? 'Salvando...' : 'Salvar Alterações' }}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    }
+
+    <!-- Modal: Editar Escola -->
+    @if (escolaEmEdicao(); as eEdit) {
+      <div class="modal-backdrop no-print" (click)="fecharModalEditarEscola()">
+        <div class="modal" style="max-width: 500px;" (click)="$event.stopPropagation()">
+          <div class="modal-header">
+            <div>
+              <span class="eyebrow">EDIÇÃO DE ESCOLA</span>
+              <h3>Editar Escola</h3>
+            </div>
+            <button type="button" class="btn-ghost btn-sm" [disabled]="salvandoEdicao()" (click)="fecharModalEditarEscola()">
+              Fechar
+            </button>
+          </div>
+
+          <form [formGroup]="editEscolaForm" (ngSubmit)="salvarEdicaoEscola()">
+            <div class="field">
+              <label>Nome da Escola *</label>
+              <input formControlName="nome" placeholder="Ex: U.E. Gomes de Souza" />
+            </div>
+
+            <div class="field">
+              <label>Endereço</label>
+              <input formControlName="endereco" placeholder="Rua / Bairro" />
+            </div>
+
+            <label class="check-row" style="margin-bottom: 1rem;">
+              <input type="checkbox" formControlName="ativa" />
+              Escola ativa
+            </label>
+
+            <div class="modal-actions" style="justify-content: flex-end;">
+              <button type="button" class="btn-ghost" [disabled]="salvandoEdicao()" (click)="fecharModalEditarEscola()">
+                Cancelar
+              </button>
+              <button type="submit" class="btn-primary" [disabled]="editEscolaForm.invalid || salvandoEdicao()">
+                {{ salvandoEdicao() ? 'Salvando...' : 'Salvar Alterações' }}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    }
+
     <!-- Modal de Confirmação de Exclusão de Usuário (somente ADMIN) -->
     @if (auth.perfil() === 'ADMIN' && usuarioParaExcluir(); as alvo) {
       <div class="modal-backdrop no-print" (click)="fecharModalExcluirUsuario()">
@@ -738,6 +911,10 @@ export class AdminComponent implements OnInit {
   excluindoEscola = signal(false);
   coordenacaoParaExcluir = signal<CoordenacaoResponse | null>(null);
   excluindoCoordenacao = signal(false);
+  coordenacaoEmEdicao = signal<CoordenacaoResponse | null>(null);
+  usuarioEmEdicao = signal<UsuarioResponse | null>(null);
+  escolaEmEdicao = signal<EscolaResponse | null>(null);
+  salvandoEdicao = signal(false);
 
   prazoDiaOffset = signal(0);
   prazoHora = signal('12:00');
@@ -777,6 +954,28 @@ export class AdminComponent implements OnInit {
     coordenacaoId: ['']
   });
 
+  editCoordForm = this.fb.nonNullable.group({
+    nome: ['', Validators.required],
+    coordenadorId: [''],
+    prazoInternoDiaOffset: [-1],
+    prazoInternoHora: ['18:00'],
+    ativa: [true]
+  });
+
+  editUsuarioForm = this.fb.nonNullable.group({
+    nome: ['', Validators.required],
+    perfil: ['SUPERVISOR' as Perfil, Validators.required],
+    funcao: ['SUPERVISOR' as Funcao],
+    coordenacaoId: [''],
+    ativo: [true]
+  });
+
+  editEscolaForm = this.fb.nonNullable.group({
+    nome: ['', Validators.required],
+    endereco: [''],
+    ativa: [true]
+  });
+
   mailForm = this.fb.nonNullable.group({
     ativo: [false],
     host: [''],
@@ -803,6 +1002,226 @@ export class AdminComponent implements OnInit {
 
   labelDiaOffset(offset: number): string {
     return this.opcoesDiaPrazo.find((o) => o.offset === offset)?.label ?? `Offset ${offset}`;
+  }
+
+  acoesCoordenacao(c: CoordenacaoResponse): ActionMenuItem[] {
+    const lista: ActionMenuItem[] = [
+      { id: 'editar', label: 'Editar', tone: 'primary' },
+      { id: 'status', label: c.ativa ? 'Inativar' : 'Ativar' }
+    ];
+    if (this.auth.perfil() === 'ADMIN') {
+      lista.push({ id: 'excluir', label: 'Excluir', tone: 'danger', dividerBefore: true });
+    }
+    return lista;
+  }
+
+  executarAcaoCoordenacao(c: CoordenacaoResponse, acaoId: string): void {
+    switch (acaoId) {
+      case 'editar':
+        this.abrirModalEditarCoordenacao(c);
+        break;
+      case 'status':
+        this.alternarStatusCoordenacao(c);
+        break;
+      case 'excluir':
+        this.abrirModalExcluirCoordenacao(c);
+        break;
+    }
+  }
+
+  acoesUsuario(u: UsuarioResponse): ActionMenuItem[] {
+    const lista: ActionMenuItem[] = [
+      { id: 'editar', label: 'Editar', tone: 'primary' },
+      { id: 'resetar-senha', label: 'Resetar Senha', tone: 'warning' },
+      {
+        id: 'status',
+        label: u.ativo ? 'Inativar' : 'Ativar',
+        disabled: u.id === this.auth.user()?.id
+      }
+    ];
+    if (this.auth.perfil() === 'ADMIN' && u.id !== this.auth.user()?.id) {
+      lista.push({ id: 'excluir', label: 'Excluir', tone: 'danger', dividerBefore: true });
+    }
+    return lista;
+  }
+
+  executarAcaoUsuario(u: UsuarioResponse, acaoId: string): void {
+    switch (acaoId) {
+      case 'editar':
+        this.abrirModalEditarUsuario(u);
+        break;
+      case 'resetar-senha':
+        this.resetarSenha(u);
+        break;
+      case 'status':
+        if (u.id !== this.auth.user()?.id) {
+          this.alternarStatusUsuario(u);
+        }
+        break;
+      case 'excluir':
+        this.abrirModalExcluirUsuario(u);
+        break;
+    }
+  }
+
+  acoesEscola(e: EscolaResponse): ActionMenuItem[] {
+    const lista: ActionMenuItem[] = [
+      { id: 'editar', label: 'Editar', tone: 'primary' },
+      { id: 'status', label: e.ativa ? 'Inativar' : 'Ativar' }
+    ];
+    if (this.auth.perfil() === 'ADMIN') {
+      lista.push({ id: 'excluir', label: 'Excluir', tone: 'danger', dividerBefore: true });
+    }
+    return lista;
+  }
+
+  executarAcaoEscola(e: EscolaResponse, acaoId: string): void {
+    switch (acaoId) {
+      case 'editar':
+        this.abrirModalEditarEscola(e);
+        break;
+      case 'status':
+        this.alternarStatusEscola(e);
+        break;
+      case 'excluir':
+        this.abrirModalExcluirEscola(e);
+        break;
+    }
+  }
+
+  abrirModalEditarCoordenacao(c: CoordenacaoResponse): void {
+    this.editCoordForm.reset({
+      nome: c.nome,
+      coordenadorId: c.coordenadorId || '',
+      prazoInternoDiaOffset: c.prazoInternoDiaOffset ?? -1,
+      prazoInternoHora: (c.prazoInternoHora || '18:00').slice(0, 5),
+      ativa: c.ativa
+    });
+    this.coordenacaoEmEdicao.set(c);
+  }
+
+  fecharModalEditarCoordenacao(): void {
+    if (this.salvandoEdicao()) return;
+    this.coordenacaoEmEdicao.set(null);
+  }
+
+  salvarEdicaoCoordenacao(): void {
+    const alvo = this.coordenacaoEmEdicao();
+    if (!alvo || this.editCoordForm.invalid) return;
+    const v = this.editCoordForm.getRawValue();
+
+    this.salvandoEdicao.set(true);
+    this.adminService
+      .atualizarCoordenacao(alvo.id, {
+        nome: v.nome.trim(),
+        coordenadorId: v.coordenadorId || null,
+        prazoInternoDiaOffset: Number(v.prazoInternoDiaOffset),
+        prazoInternoHora: v.prazoInternoHora || '18:00',
+        ativa: v.ativa
+      })
+      .subscribe({
+        next: () => {
+          this.salvandoEdicao.set(false);
+          this.coordenacaoEmEdicao.set(null);
+          this.carregarDados();
+          this.toast.success('Coordenação atualizada com sucesso!');
+        },
+        error: (err) => {
+          this.salvandoEdicao.set(false);
+          this.toast.error(err.error?.message || 'Erro ao atualizar coordenação.');
+        }
+      });
+  }
+
+  abrirModalEditarUsuario(u: UsuarioResponse): void {
+    this.editUsuarioForm.reset({
+      nome: u.nome,
+      perfil: u.perfil,
+      funcao: u.funcao ?? 'SUPERVISOR',
+      coordenacaoId: u.coordenacaoId || '',
+      ativo: u.ativo
+    });
+    this.usuarioEmEdicao.set(u);
+  }
+
+  aoAlterarPerfilEdicao(): void {
+    if (this.editUsuarioForm.controls.perfil.value === 'SUPERVISOR' && !this.editUsuarioForm.controls.funcao.value) {
+      this.editUsuarioForm.controls.funcao.setValue('SUPERVISOR');
+    }
+  }
+
+  fecharModalEditarUsuario(): void {
+    if (this.salvandoEdicao()) return;
+    this.usuarioEmEdicao.set(null);
+  }
+
+  salvarEdicaoUsuario(): void {
+    const alvo = this.usuarioEmEdicao();
+    if (!alvo || this.editUsuarioForm.invalid) return;
+    const v = this.editUsuarioForm.getRawValue();
+    const proprioUsuario = alvo.id === this.auth.user()?.id;
+
+    this.salvandoEdicao.set(true);
+    this.adminService
+      .atualizarUsuario(alvo.id, {
+        nome: v.nome.trim(),
+        perfil: v.perfil,
+        funcao: v.perfil === 'SUPERVISOR' ? (v.funcao || 'SUPERVISOR') : null,
+        coordenacaoId: v.perfil === 'SUPERVISOR' && v.coordenacaoId ? v.coordenacaoId : null,
+        ativo: proprioUsuario ? true : v.ativo
+      })
+      .subscribe({
+        next: () => {
+          this.salvandoEdicao.set(false);
+          this.usuarioEmEdicao.set(null);
+          this.carregarDados();
+          this.toast.success('Usuário atualizado com sucesso!');
+        },
+        error: (err) => {
+          this.salvandoEdicao.set(false);
+          this.toast.error(err.error?.message || 'Erro ao atualizar usuário.');
+        }
+      });
+  }
+
+  abrirModalEditarEscola(e: EscolaResponse): void {
+    this.editEscolaForm.reset({
+      nome: e.nome,
+      endereco: e.endereco || '',
+      ativa: e.ativa
+    });
+    this.escolaEmEdicao.set(e);
+  }
+
+  fecharModalEditarEscola(): void {
+    if (this.salvandoEdicao()) return;
+    this.escolaEmEdicao.set(null);
+  }
+
+  salvarEdicaoEscola(): void {
+    const alvo = this.escolaEmEdicao();
+    if (!alvo || this.editEscolaForm.invalid) return;
+    const v = this.editEscolaForm.getRawValue();
+
+    this.salvandoEdicao.set(true);
+    this.adminService
+      .atualizarEscola(alvo.id, {
+        nome: v.nome.trim(),
+        endereco: v.endereco.trim(),
+        ativa: v.ativa
+      })
+      .subscribe({
+        next: () => {
+          this.salvandoEdicao.set(false);
+          this.escolaEmEdicao.set(null);
+          this.carregarDados();
+          this.toast.success('Escola atualizada com sucesso!');
+        },
+        error: (err) => {
+          this.salvandoEdicao.set(false);
+          this.toast.error(err.error?.message || 'Erro ao atualizar escola.');
+        }
+      });
   }
 
   criarCoordenacao(): void {
