@@ -72,7 +72,7 @@ public class NotificacaoService {
 
         Usuario u = solicitacao.getUsuario();
         String obs = solicitacao.getObservacao() != null && !solicitacao.getObservacao().isBlank()
-            ? " — Obs.: "" + solicitacao.getObservacao() + """
+            ? " — Obs.: \"" + solicitacao.getObservacao() + "\""
             : "";
         String msg = String.format(
             "%s (%s) solicitou recuperação de senha. Ao aprovar, a senha será redefinida para 12345678.%s",
