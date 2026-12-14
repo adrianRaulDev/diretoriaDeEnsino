@@ -7,18 +7,18 @@ import com.sistema.rotinas.domain.enums.StatusSolicitacao;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
-public record SolicitacaoAcessoResponse(
+public record RecuperacaoSenhaResponse(
     UUID id,
-    String nome,
-    String email,
-    Perfil perfilSolicitado,
-    Funcao funcaoSolicitada,
-    UUID coordenacaoSolicitadaId,
-    String coordenacaoSolicitadaNome,
-    String divisaoSolicitada,
+    UUID usuarioId,
+    String usuarioNome,
+    String usuarioEmail,
+    Perfil usuarioPerfil,
+    Funcao usuarioFuncao,
+    String coordenacaoNome,
     String observacao,
     StatusSolicitacao status,
     String motivoRecusa,
+    String analisadoPorNome,
     LocalDateTime criadoEm,
     LocalDateTime analisadoEm
 ) {}

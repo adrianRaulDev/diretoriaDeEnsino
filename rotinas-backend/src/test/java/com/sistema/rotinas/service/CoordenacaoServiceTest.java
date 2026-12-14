@@ -146,7 +146,7 @@ class CoordenacaoServiceTest {
         coordenacaoService.excluir(cid, admin);
 
         verify(entityManager).flush();
-        verify(entityManager, times(7)).createNativeQuery(anyString());
+        verify(entityManager, times(5)).createNativeQuery(anyString());
         verify(entityManager).clear();
     }
 

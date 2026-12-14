@@ -13,5 +13,7 @@ public record LoginResponse(
     Perfil perfil,
     Funcao funcao,
     UUID coordenacaoId,
-    String coordenacaoNome
+    String coordenacaoNome,
+    boolean precisaTrocarSenha,
+    boolean ocultarAlertaTrocaSenha
 ) {}

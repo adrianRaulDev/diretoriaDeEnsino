@@ -25,7 +25,8 @@ export type TipoNotificacao =
   | 'SOLICITACAO_EDICAO'
   | 'EDICAO_APROVADA'
   | 'EDICAO_RECUSADA'
-  | 'ROTINA_EDITADA';
+  | 'ROTINA_EDITADA'
+  | 'SOLICITACAO_RECUPERACAO_SENHA';
 
 export interface LoginResponse {
   token: string;
@@ -36,6 +37,8 @@ export interface LoginResponse {
   funcao?: Funcao;
   coordenacaoId?: string | null;
   coordenacaoNome?: string | null;
+  precisaTrocarSenha?: boolean;
+  ocultarAlertaTrocaSenha?: boolean;
 }
 
 export interface CoordenacaoOpcaoDto {
@@ -86,34 +89,20 @@ export interface UsuarioResponse {
   escolas: EscolaResponse[];
 }
 
-export interface SolicitacaoAcessoResponse {
+export interface RecuperacaoSenhaResponse {
   id: string;
-  nome: string;
-  email: string;
-  perfilSolicitado: Perfil;
-  funcaoSolicitada?: Funcao;
-  coordenacaoSolicitadaId?: string | null;
-  coordenacaoSolicitadaNome?: string | null;
-  divisaoSolicitada?: string | null;
-  observacao?: string;
+  usuarioId: string;
+  usuarioNome: string;
+  usuarioEmail: string;
+  usuarioPerfil: Perfil;
+  usuarioFuncao?: Funcao | null;
+  coordenacaoNome?: string | null;
+  observacao?: string | null;
   status: StatusSolicitacao;
-  motivoRecusa?: string;
+  motivoRecusa?: string | null;
+  analisadoPorNome?: string | null;
   criadoEm: string;
-  analisadoEm?: string;
-}
-
-export interface MailSettingsResponse {
-  ativo: boolean;
-  host: string | null;
-  porta: number;
-  usuario: string | null;
-  senhaConfigurada: boolean;
-  remetenteEmail: string | null;
-  remetenteNome: string;
-  usarTls: boolean;
-  usarSsl: boolean;
-  appUrl: string | null;
-  atualizadoEm?: string;
+  analisadoEm?: string | null;
 }
 
 export interface ItemRotaDto {
@@ -245,6 +234,7 @@ export interface VisitasEscolaMes {
 export interface NotificacaoResponse {
   id: string;
   rotinaId: string | null;
+  recuperacaoSenhaId?: string | null;
   tipo: TipoNotificacao;
   mensagem: string;
   lida: boolean;

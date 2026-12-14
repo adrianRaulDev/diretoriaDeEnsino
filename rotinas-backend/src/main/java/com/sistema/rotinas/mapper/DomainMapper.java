@@ -118,6 +118,7 @@ public class DomainMapper {
         return new NotificacaoResponse(
             notificacao.getId(),
             notificacao.getRotina() != null ? notificacao.getRotina().getId() : null,
+            notificacao.getRecuperacaoSenhaId(),
             notificacao.getTipo(),
             notificacao.getMensagem(),
             notificacao.getLida(),

@@ -53,6 +53,14 @@ public class Usuario implements UserDetails {
     private Boolean ativo = true;
 
     @Builder.Default
+    @Column(name = "precisa_trocar_senha", nullable = false)
+    private Boolean precisaTrocarSenha = false;
+
+    @Builder.Default
+    @Column(name = "ocultar_alerta_troca_senha", nullable = false)
+    private Boolean ocultarAlertaTrocaSenha = false;
+
+    @Builder.Default
     @Column(name = "criado_em", updatable = false)
     private LocalDateTime criadoEm = LocalDateTime.now();
 

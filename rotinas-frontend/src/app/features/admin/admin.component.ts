@@ -12,11 +12,11 @@ import {
   EscolaResponse,
   Funcao,
   Perfil,
-  SolicitacaoAcessoResponse,
+  RecuperacaoSenhaResponse,
   UsuarioResponse
 } from '../../core/models/api.models';
 
-type AdminTab = 'COORDENACOES' | 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZO' | 'EMAIL';
+type AdminTab = 'COORDENACOES' | 'USUARIOS' | 'ESCOLAS' | 'RECUPERACOES' | 'PRAZO';
 
 @Component({
   selector: 'app-admin',
@@ -27,7 +27,7 @@ type AdminTab = 'COORDENACOES' | 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZ
       <div>
         <span class="eyebrow">CONFIGURAÇÕES DO SISTEMA</span>
         <h2>Administração</h2>
-        <p class="subtitle">Gestão de coordenações, usuários, matriz de escolas, solicitações, prazo semanal e e-mail SMTP</p>
+        <p class="subtitle">Gestão de coordenações, usuários, matriz de escolas, recuperações de senha e prazo semanal</p>
       </div>
     </div>
 
@@ -41,17 +41,14 @@ type AdminTab = 'COORDENACOES' | 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZ
       <button type="button" [class.active]="aba() === 'ESCOLAS'" (click)="aba.set('ESCOLAS')">
         Escolas e Vínculos ({{ escolas().length }})
       </button>
-      <button type="button" [class.active]="aba() === 'SOLICITACOES'" (click)="aba.set('SOLICITACOES')">
-        Solicitações de Acesso
-        @if (pendentesCount() > 0) {
-          <span class="badge-inline">{{ pendentesCount() }}</span>
+      <button type="button" [class.active]="aba() === 'RECUPERACOES'" (click)="aba.set('RECUPERACOES')">
+        Recuperação de Senha
+        @if (pendentesRecuperacaoCount() > 0) {
+          <span class="badge-inline">{{ pendentesRecuperacaoCount() }}</span>
         }
       </button>
       <button type="button" [class.active]="aba() === 'PRAZO'" (click)="abrirAbaPrazo()">
         Prazo Oficial & Meta
-      </button>
-      <button type="button" [class.active]="aba() === 'EMAIL'" (click)="abrirAbaEmail()">
-        E-mail SMTP
       </button>
     </div>
 
@@ -163,8 +160,8 @@ type AdminTab = 'COORDENACOES' | 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZ
             <input type="email" formControlName="email" placeholder="email@edu.br" />
           </div>
           <div class="field">
-            <label>Senha * (mín. 6)</label>
-            <input type="password" formControlName="senha" placeholder="••••••••" />
+            <label>Senha Inicial Padrão</label>
+            <input value="12345678 (automática)" readonly />
           </div>
           <div class="field">
             <label>Perfil *</label>
@@ -360,58 +357,71 @@ type AdminTab = 'COORDENACOES' | 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZ
       </section>
     }
 
-    <!-- ABA 4: SOLICITAÇÕES DE ACESSO -->
-    @if (aba() === 'SOLICITACOES') {
+    <!-- ABA 4: RECUPERAÇÃO DE SENHA -->
+    @if (aba() === 'RECUPERACOES') {
       <section class="card">
-        <h3 style="margin-bottom:1rem;">Solicitações de Acesso</h3>
+        <div class="section-header">
+          <div>
+            <h3>Solicitações de Recuperação de Senha</h3>
+            <p class="muted table-sub">
+              Ao aprovar, a senha do usuário volta automaticamente para <strong>12345678</strong> e o aviso para troca de senha aparece no próximo login.
+            </p>
+          </div>
+        </div>
         <div class="table-wrap">
           <table class="responsive-cards">
             <thead>
               <tr>
-                <th>Solicitante</th>
+                <th>Usuário</th>
                 <th>Perfil / Função</th>
                 <th>Coordenação</th>
                 <th>Observação</th>
-                <th>Data</th>
+                <th>Solicitado em</th>
                 <th>Status</th>
                 <th style="text-align:right;">Ações</th>
               </tr>
             </thead>
             <tbody>
-              @for (s of solicitacoes(); track s.id) {
+              @for (r of recuperacoes(); track r.id) {
                 <tr>
-                  <td class="card-primary-cell" data-label="Solicitante">
+                  <td class="card-primary-cell" data-label="Usuário">
                     <div>
-                      <strong>{{ s.nome }}</strong><br />
-                      <small class="muted">{{ s.email }}</small>
+                      <strong>{{ r.usuarioNome }}</strong><br />
+                      <small class="muted">{{ r.usuarioEmail }}</small>
                     </div>
                   </td>
-                  <td data-label="Perfil">{{ s.perfilSolicitado }} {{ s.funcaoSolicitada ? '(' + s.funcaoSolicitada + ')' : '' }}</td>
-                  <td data-label="Coordenação">{{ s.coordenacaoSolicitadaNome || s.divisaoSolicitada || '—' }}</td>
-                  <td data-label="Observação">{{ s.observacao || '—' }}</td>
-                  <td class="tabular" data-label="Data">{{ s.criadoEm | date:'dd/MM/yyyy HH:mm' }}</td>
+                  <td data-label="Perfil">{{ r.usuarioPerfil }} {{ r.usuarioFuncao ? '(' + r.usuarioFuncao + ')' : '' }}</td>
+                  <td data-label="Coordenação">{{ r.coordenacaoNome || '—' }}</td>
+                  <td data-label="Observação">{{ r.observacao || '—' }}</td>
+                  <td class="tabular" data-label="Data">{{ r.criadoEm | date:'dd/MM/yyyy HH:mm' }}</td>
                   <td data-label="Status">
                     <span
                       class="status-badge"
-                      [attr.data-status]="s.status === 'APROVADA' ? 'ENTREGUE_NO_PRAZO' : (s.status === 'RECUSADA' ? 'ENTREGUE_FORA_DO_PRAZO' : 'AGUARDANDO_LIBERACAO')"
+                      [attr.data-status]="r.status === 'APROVADA' ? 'ENTREGUE_NO_PRAZO' : (r.status === 'RECUSADA' ? 'ENTREGUE_FORA_DO_PRAZO' : 'AGUARDANDO_LIBERACAO')"
                     >
-                      {{ s.status }}
+                      {{ r.status }}
                     </span>
                   </td>
                   <td class="card-actions-cell" data-label="Ações">
                     <div class="actions-col" style="justify-content:flex-end;">
-                      @if (s.status === 'PENDENTE') {
-                        <button type="button" class="btn-xs btn-success" (click)="aprovar(s)">Aprovar</button>
-                        <button type="button" class="btn-xs btn-warning" (click)="recusar(s)">Recusar</button>
+                      @if (r.status === 'PENDENTE') {
+                        <button type="button" class="btn-xs btn-success" (click)="aprovarRecuperacao(r)">
+                          Aprovar (12345678)
+                        </button>
+                        <button type="button" class="btn-xs btn-warning" (click)="recusarRecuperacao(r)">
+                          Recusar
+                        </button>
                       } @else {
-                        <small class="muted">{{ s.motivoRecusa || 'Analisada' }}</small>
+                        <small class="muted">
+                          {{ r.status === 'APROVADA' ? 'Redefinida para 12345678' : (r.motivoRecusa || 'Recusada') }}
+                        </small>
                       }
                     </div>
                   </td>
                 </tr>
               } @empty {
                 <tr>
-                  <td colspan="7" class="empty-cell">Nenhuma solicitação registrada.</td>
+                  <td colspan="7" class="empty-cell">Nenhuma solicitação de recuperação de senha registrada.</td>
                 </tr>
               }
             </tbody>
@@ -453,110 +463,6 @@ type AdminTab = 'COORDENACOES' | 'USUARIOS' | 'ESCOLAS' | 'SOLICITACOES' | 'PRAZ
         <button type="button" class="btn-primary" [disabled]="salvandoPrazo()" (click)="salvarPrazoEMeta()">
           {{ salvandoPrazo() ? 'Salvando...' : 'Salvar Configurações' }}
         </button>
-      </section>
-    }
-
-    <!-- ABA 6: E-MAIL SMTP -->
-    @if (aba() === 'EMAIL') {
-      <section class="card">
-        <div class="section-header">
-          <div>
-            <h3>Configuração de E-mail SMTP</h3>
-            <p class="muted table-sub">
-              Dispara e-mails automáticos ao enviar blocos/rotinas, solicitar reabertura, liberar atraso e aprovar contas.
-            </p>
-          </div>
-          <div class="toolbar">
-            <button type="button" class="btn-xs btn-ghost" (click)="aplicarPreset('GMAIL')">Preset Gmail</button>
-            <button type="button" class="btn-xs btn-ghost" (click)="aplicarPreset('BREVO')">Preset Brevo</button>
-            <button type="button" class="btn-xs btn-ghost" (click)="aplicarPreset('OUTLOOK')">Preset Outlook</button>
-          </div>
-        </div>
-
-        <form [formGroup]="mailForm" (ngSubmit)="salvarEmail()">
-          <label class="check-row" style="margin-bottom: 1rem;">
-            <input type="checkbox" formControlName="ativo" />
-            <strong>Ativar envio automático de e-mails SMTP</strong>
-          </label>
-
-          <div class="field-row">
-            <div class="field">
-              <label>Servidor Host SMTP</label>
-              <input formControlName="host" placeholder="smtp.gmail.com" />
-            </div>
-            <div class="field">
-              <label>Porta *</label>
-              <input type="number" formControlName="porta" />
-            </div>
-          </div>
-
-          <div class="field-row">
-            <div class="field">
-              <label>Usuário SMTP</label>
-              <input formControlName="usuario" placeholder="seu-email@gmail.com" />
-            </div>
-            <div class="field">
-              <label>
-                Senha / App Password
-                @if (senhaSmtpConfigurada()) {
-                  <small class="muted">(já configurada — deixe em branco para manter)</small>
-                }
-              </label>
-              <input type="password" formControlName="senha" placeholder="••••••••••••" />
-            </div>
-          </div>
-
-          <div class="field-row">
-            <div class="field">
-              <label>E-mail do Remetente</label>
-              <input type="email" formControlName="remetenteEmail" placeholder="nao-responda@edu.br" />
-            </div>
-            <div class="field">
-              <label>Nome do Remetente *</label>
-              <input formControlName="remetenteNome" placeholder="Sistema de Rotinas" />
-            </div>
-          </div>
-
-          <div class="field">
-            <label>URL Pública do Sistema (usada nos botões dos e-mails)</label>
-            <input formControlName="appUrl" placeholder="https://diretoria-de-ensino-v2.vercel.app" />
-          </div>
-
-          <div class="toolbar" style="margin-bottom: 1rem;">
-            <label class="check-row">
-              <input type="checkbox" formControlName="usarTls" /> STARTTLS (porta 587)
-            </label>
-            <label class="check-row">
-              <input type="checkbox" formControlName="usarSsl" /> SSL/TLS (porta 465)
-            </label>
-          </div>
-
-          <button type="submit" class="btn-primary" [disabled]="mailForm.invalid || salvandoEmail()">
-            {{ salvandoEmail() ? 'Salvando...' : 'Salvar Configuração SMTP' }}
-          </button>
-        </form>
-
-        <hr class="divider" />
-
-        <div class="test-mail-row">
-          <div class="field" style="flex:1;margin:0;">
-            <label>Testar envio de e-mail</label>
-            <input
-              type="email"
-              [ngModel]="emailTeste()"
-              (ngModelChange)="emailTeste.set($event)"
-              placeholder="destinatario@exemplo.com"
-            />
-          </div>
-          <button
-            type="button"
-            class="btn-success"
-            [disabled]="!emailTeste() || testandoEmail()"
-            (click)="enviarTesteEmail()"
-          >
-            {{ testandoEmail() ? 'Enviando...' : 'Enviar E-mail de Teste' }}
-          </button>
-        </div>
       </section>
     }
 
@@ -904,7 +810,7 @@ export class AdminComponent implements OnInit {
   coordenacoes = signal<CoordenacaoResponse[]>([]);
   usuarios = signal<UsuarioResponse[]>([]);
   escolas = signal<EscolaResponse[]>([]);
-  solicitacoes = signal<SolicitacaoAcessoResponse[]>([]);
+  recuperacoes = signal<RecuperacaoSenhaResponse[]>([]);
   usuarioParaExcluir = signal<UsuarioResponse | null>(null);
   excluindoUsuario = signal(false);
   escolaParaExcluir = signal<EscolaResponse | null>(null);
@@ -922,12 +828,7 @@ export class AdminComponent implements OnInit {
   aplicarRascunhos = signal(true);
   salvandoPrazo = signal(false);
 
-  senhaSmtpConfigurada = signal(false);
-  salvandoEmail = signal(false);
-  testandoEmail = signal(false);
-  emailTeste = signal('');
-
-  pendentesCount = computed(() => this.solicitacoes().filter((s) => s.status === 'PENDENTE').length);
+  pendentesRecuperacaoCount = computed(() => this.recuperacoes().filter((r) => r.status === 'PENDENTE').length);
   supervisores = computed(() => this.usuarios().filter((u) => u.perfil === 'SUPERVISOR'));
   potenciaisCoordenadores = computed(() => this.usuarios().filter((u) => u.perfil === 'SUPERVISOR' && u.ativo));
   escolasAtivas = computed(() => this.escolas().filter((e) => e.ativa));
@@ -948,7 +849,6 @@ export class AdminComponent implements OnInit {
   usuarioForm = this.fb.nonNullable.group({
     nome: ['', Validators.required],
     email: ['', [Validators.required, Validators.email]],
-    senha: ['', [Validators.required, Validators.minLength(6)]],
     perfil: ['SUPERVISOR' as Perfil, Validators.required],
     funcao: ['SUPERVISOR' as Funcao],
     coordenacaoId: ['']
@@ -976,19 +876,6 @@ export class AdminComponent implements OnInit {
     ativa: [true]
   });
 
-  mailForm = this.fb.nonNullable.group({
-    ativo: [false],
-    host: [''],
-    porta: [587, [Validators.required, Validators.min(1), Validators.max(65535)]],
-    usuario: [''],
-    senha: [''],
-    remetenteEmail: [''],
-    remetenteNome: ['Sistema de Rotinas', Validators.required],
-    usarTls: [true],
-    usarSsl: [false],
-    appUrl: ['https://diretoria-de-ensino-v2.vercel.app']
-  });
-
   ngOnInit(): void {
     this.carregarDados();
   }
@@ -997,7 +884,7 @@ export class AdminComponent implements OnInit {
     this.adminService.listarCoordenacoes().subscribe((c) => this.coordenacoes.set(c));
     this.adminService.listarUsuarios().subscribe((u) => this.usuarios.set(u));
     this.adminService.listarEscolas().subscribe((e) => this.escolas.set(e));
-    this.adminService.listarSolicitacoes().subscribe((s) => this.solicitacoes.set(s));
+    this.adminService.listarRecuperacoesSenha().subscribe((r) => this.recuperacoes.set(r));
   }
 
   labelDiaOffset(offset: number): string {
@@ -1331,81 +1218,6 @@ export class AdminComponent implements OnInit {
       });
   }
 
-  abrirAbaEmail(): void {
-    this.aba.set('EMAIL');
-    this.adminService.obterConfigEmail().subscribe((cfg) => {
-      this.senhaSmtpConfigurada.set(cfg.senhaConfigurada);
-      this.mailForm.patchValue({
-        ativo: cfg.ativo,
-        host: cfg.host ?? '',
-        porta: cfg.porta,
-        usuario: cfg.usuario ?? '',
-        senha: '',
-        remetenteEmail: cfg.remetenteEmail ?? '',
-        remetenteNome: cfg.remetenteNome,
-        usarTls: cfg.usarTls,
-        usarSsl: cfg.usarSsl,
-        appUrl: cfg.appUrl ?? window.location.origin
-      });
-    });
-  }
-
-  aplicarPreset(tipo: 'GMAIL' | 'BREVO' | 'OUTLOOK'): void {
-    if (tipo === 'GMAIL') {
-      this.mailForm.patchValue({ host: 'smtp.gmail.com', porta: 587, usarTls: true, usarSsl: false });
-    } else if (tipo === 'BREVO') {
-      this.mailForm.patchValue({ host: 'smtp-relay.brevo.com', porta: 587, usarTls: true, usarSsl: false });
-    } else {
-      this.mailForm.patchValue({ host: 'smtp.office365.com', porta: 587, usarTls: true, usarSsl: false });
-    }
-    this.toast.info(`Preset ${tipo} aplicado.`);
-  }
-
-  salvarEmail(): void {
-    if (this.mailForm.invalid) return;
-    this.salvandoEmail.set(true);
-    const v = this.mailForm.getRawValue();
-    this.adminService
-      .atualizarConfigEmail({
-        ativo: v.ativo,
-        host: v.host || null,
-        porta: Number(v.porta),
-        usuario: v.usuario || null,
-        senha: v.senha || null,
-        remetenteEmail: v.remetenteEmail || null,
-        remetenteNome: v.remetenteNome,
-        usarTls: v.usarTls,
-        usarSsl: v.usarSsl,
-        appUrl: v.appUrl || null
-      })
-      .subscribe({
-        next: (cfg) => {
-          this.salvandoEmail.set(false);
-          this.senhaSmtpConfigurada.set(cfg.senhaConfigurada);
-          this.mailForm.patchValue({ senha: '' });
-          this.toast.success('Configuração SMTP salva!');
-        },
-        error: (err) => {
-          this.salvandoEmail.set(false);
-          this.toast.error(err.error?.message || 'Erro ao salvar SMTP.');
-        }
-      });
-  }
-
-  enviarTesteEmail(): void {
-    this.testandoEmail.set(true);
-    this.adminService.testarEmail(this.emailTeste()).subscribe({
-      next: (res) => {
-        this.testandoEmail.set(false);
-        this.toast.success(res.message);
-      },
-      error: (err) => {
-        this.testandoEmail.set(false);
-        this.toast.error(err.error?.message || 'Falha no envio de teste.');
-      }
-    });
-  }
-
   criarEscola(): void {
     if (this.escolaForm.invalid) return;
     this.adminService.criarEscola(this.escolaForm.getRawValue()).subscribe({
@@ -1454,7 +1266,6 @@ export class AdminComponent implements OnInit {
       .criarUsuario({
         nome: v.nome,
         email: v.email,
-        senha: v.senha,
         perfil: v.perfil,
         funcao: v.perfil === 'SUPERVISOR' ? v.funcao : null,
         coordenacaoId: v.perfil === 'SUPERVISOR' && v.coordenacaoId ? v.coordenacaoId : null
@@ -1463,7 +1274,7 @@ export class AdminComponent implements OnInit {
         next: () => {
           this.usuarioForm.reset({ perfil: 'SUPERVISOR', funcao: 'SUPERVISOR', coordenacaoId: '' });
           this.carregarDados();
-          this.toast.success('Usuário cadastrado!');
+          this.toast.success('Usuário cadastrado com a senha padrão 12345678!');
         },
         error: (err) => this.toast.error(err.error?.message || 'Erro ao criar usuário.')
       });
@@ -1503,7 +1314,7 @@ export class AdminComponent implements OnInit {
   }
 
   resetarSenha(u: UsuarioResponse): void {
-    const nova = prompt(`Digite a nova senha temporária para ${u.nome} (mín. 6 caracteres):`);
+    const nova = prompt(`Digite a nova senha temporária para ${u.nome} (mín. 6 caracteres):`, '12345678');
     if (!nova || nova.length < 6) {
       if (nova !== null) this.toast.warning('A senha deve ter pelo menos 6 caracteres.');
       return;
@@ -1601,24 +1412,24 @@ export class AdminComponent implements OnInit {
     });
   }
 
-  aprovar(s: SolicitacaoAcessoResponse): void {
-    this.adminService.aprovarSolicitacao(s.id).subscribe({
+  aprovarRecuperacao(r: RecuperacaoSenhaResponse): void {
+    this.adminService.aprovarRecuperacaoSenha(r.id).subscribe({
       next: () => {
         this.carregarDados();
-        this.toast.success(`Acesso de ${s.nome} aprovado!`);
+        this.toast.success(`Recuperação aprovada! Senha de ${r.usuarioNome} redefinida para 12345678.`);
       },
-      error: (err) => this.toast.error(err.error?.message || 'Erro ao aprovar solicitação.')
+      error: (err) => this.toast.error(err.error?.message || 'Erro ao aprovar recuperação de senha.')
     });
   }
 
-  recusar(s: SolicitacaoAcessoResponse): void {
-    const motivo = prompt(`Motivo da recusa para ${s.nome} (opcional):`) ?? '';
-    this.adminService.recusarSolicitacao(s.id, motivo).subscribe({
+  recusarRecuperacao(r: RecuperacaoSenhaResponse): void {
+    const motivo = prompt(`Motivo da recusa para ${r.usuarioNome} (opcional):`) ?? '';
+    this.adminService.recusarRecuperacaoSenha(r.id, motivo).subscribe({
       next: () => {
         this.carregarDados();
-        this.toast.info(`Solicitação de ${s.nome} recusada.`);
+        this.toast.info(`Solicitação de recuperação de ${r.usuarioNome} recusada.`);
       },
-      error: (err) => this.toast.error(err.error?.message || 'Erro ao recusar solicitação.')
+      error: (err) => this.toast.error(err.error?.message || 'Erro ao recusar recuperação de senha.')
     });
   }
 }

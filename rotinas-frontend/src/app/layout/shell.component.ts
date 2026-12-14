@@ -1,9 +1,11 @@
 import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { interval } from 'rxjs';
 import { AuthService } from '../core/services/auth.service';
+import { AdminService } from '../core/services/admin.service';
 import { NotificacaoService } from '../core/services/notificacao.service';
 import { RotinaService } from '../core/services/rotina.service';
 import { DashboardService } from '../core/services/dashboard.service';
@@ -17,7 +19,7 @@ import { NotificacaoResponse } from '../core/models/api.models';
 @Component({
   selector: 'app-shell',
   standalone: true,
-  imports: [CommonModule, RouterOutlet, RouterLink, RouterLinkActive, DatePipe, SupportWidgetComponent],
+  imports: [CommonModule, FormsModule, RouterOutlet, RouterLink, RouterLinkActive, DatePipe, SupportWidgetComponent],
   template: `
     <div class="institutional-ribbon no-print" aria-hidden="true"></div>
 
@@ -186,6 +188,14 @@ import { NotificacaoResponse } from '../core/models/api.models';
                         <div class="notif-meta">
                           <small>{{ n.criadoEm | date:'dd/MM HH:mm' }}</small>
                           <div class="notif-actions">
+                            @if (n.tipo === 'SOLICITACAO_RECUPERACAO_SENHA' && n.recuperacaoSenhaId && !n.lida && auth.perfil() === 'ADMIN') {
+                              <button type="button" class="btn-xs btn-success" (click)="aprovarRecuperacaoPelaNotificacao(n)">
+                                Aprovar (12345678)
+                              </button>
+                              <button type="button" class="btn-xs btn-warning" (click)="recusarRecuperacaoPelaNotificacao(n)">
+                                Recusar
+                              </button>
+                            }
                             @if (n.tipo === 'SOLICITACAO_REABERTURA' && n.rotinaId && auth.isGestorDiretoria()) {
                               <button type="button" class="btn-xs btn-warning" (click)="liberarPelaNotificacao(n)">
                                 Liberar Atraso
@@ -233,6 +243,85 @@ import { NotificacaoResponse } from '../core/models/api.models';
       </div>
     </div>
 
+    <!-- Popup automático recomendando a troca da senha padrão (12345678) -->
+    @if (auth.deveExibirAlertaSenha() && !alertaAdiadoNestaSessao()) {
+      <div class="modal-backdrop no-print">
+        <div class="modal" style="max-width: 470px;" (click)="$event.stopPropagation()">
+          <div class="modal-header">
+            <div>
+              <span class="eyebrow" style="color: var(--orange-dark);">SEGURANÇA DA CONTA</span>
+              <h3>Recomendamos trocar sua senha</h3>
+            </div>
+          </div>
+
+          <div class="alert alert-warning" style="margin-bottom: 1rem;">
+            Sua conta está utilizando uma senha padrão ou redefinida (<strong>12345678</strong>).
+            Para proteger seu acesso, defina uma senha pessoal agora.
+          </div>
+
+          <div class="field">
+            <label>Senha atual</label>
+            <input
+              type="password"
+              [ngModel]="alertaSenhaAtual()"
+              (ngModelChange)="alertaSenhaAtual.set($event)"
+              placeholder="12345678"
+              autocomplete="current-password"
+            />
+          </div>
+
+          <div class="field">
+            <label>Nova senha (mín. 6 caracteres)</label>
+            <input
+              type="password"
+              [ngModel]="alertaNovaSenha()"
+              (ngModelChange)="alertaNovaSenha.set($event)"
+              placeholder="Digite sua nova senha"
+              autocomplete="new-password"
+            />
+          </div>
+
+          <div class="field">
+            <label>Confirmar nova senha</label>
+            <input
+              type="password"
+              [ngModel]="alertaConfirmaSenha()"
+              (ngModelChange)="alertaConfirmaSenha.set($event)"
+              placeholder="Repita a nova senha"
+              autocomplete="new-password"
+            />
+          </div>
+
+          @if (alertaErroSenha()) {
+            <div class="alert alert-danger">{{ alertaErroSenha() }}</div>
+          }
+
+          <label class="check-row" style="margin: 0.75rem 0 1.15rem;">
+            <input
+              type="checkbox"
+              [ngModel]="naoMostrarNovamente()"
+              (ngModelChange)="naoMostrarNovamente.set($event)"
+            />
+            Não mostrar este aviso novamente
+          </label>
+
+          <div class="modal-actions" style="justify-content: space-between; flex-wrap: wrap;">
+            <button type="button" class="btn-ghost" [disabled]="salvandoAlertaSenha()" (click)="fecharAlertaSenha()">
+              {{ naoMostrarNovamente() ? 'Dispensar aviso' : 'Lembrar depois' }}
+            </button>
+            <button
+              type="button"
+              class="btn-primary"
+              [disabled]="salvandoAlertaSenha() || !alertaSenhaAtual() || !alertaNovaSenha() || !alertaConfirmaSenha()"
+              (click)="trocarSenhaPeloAlerta()"
+            >
+              {{ salvandoAlertaSenha() ? 'Salvando...' : 'Trocar Senha Agora' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+
     <app-support-widget />
   `
 })
@@ -242,6 +331,7 @@ export class ShellComponent implements OnInit {
   prefs = inject(AppPreferencesService);
   theme = inject(ThemeService);
   sync = inject(OfflineSyncService);
+  private adminService = inject(AdminService);
   private dashboardService = inject(DashboardService);
   private rotinaService = inject(RotinaService);
   private toast = inject(ToastService);
@@ -250,6 +340,15 @@ export class ShellComponent implements OnInit {
   painelAberto = signal(false);
   sidebarRecolhida = signal(false);
   menuMobileAberto = signal(false);
+
+  // Popup de recomendação de troca da senha padrão
+  alertaAdiadoNestaSessao = signal(false);
+  alertaSenhaAtual = signal('');
+  alertaNovaSenha = signal('');
+  alertaConfirmaSenha = signal('');
+  alertaErroSenha = signal<string | null>(null);
+  naoMostrarNovamente = signal(false);
+  salvandoAlertaSenha = signal(false);
 
   ngOnInit(): void {
     this.notifService.carregarContagem();
@@ -297,6 +396,31 @@ export class ShellComponent implements OnInit {
     }
   }
 
+  aprovarRecuperacaoPelaNotificacao(n: NotificacaoResponse): void {
+    if (!n.recuperacaoSenhaId) return;
+    this.adminService.aprovarRecuperacaoSenha(n.recuperacaoSenhaId).subscribe({
+      next: (res) => {
+        this.notifService.carregarLista().subscribe();
+        this.notifService.carregarContagem();
+        this.toast.success(`Recuperação aprovada! Senha de ${res.usuarioNome} redefinida para 12345678.`);
+      },
+      error: (err) => this.toast.error(err.error?.message || 'Erro ao aprovar recuperação de senha.')
+    });
+  }
+
+  recusarRecuperacaoPelaNotificacao(n: NotificacaoResponse): void {
+    if (!n.recuperacaoSenhaId) return;
+    const motivo = prompt('Motivo da recusa da recuperação de senha (opcional):') ?? '';
+    this.adminService.recusarRecuperacaoSenha(n.recuperacaoSenhaId, motivo).subscribe({
+      next: () => {
+        this.notifService.carregarLista().subscribe();
+        this.notifService.carregarContagem();
+        this.toast.info('Solicitação de recuperação de senha recusada.');
+      },
+      error: (err) => this.toast.error(err.error?.message || 'Erro ao recusar recuperação de senha.')
+    });
+  }
+
   liberarPelaNotificacao(n: NotificacaoResponse): void {
     if (!n.rotinaId) return;
     this.rotinaService.liberarAtraso(n.rotinaId).subscribe({
@@ -331,6 +455,53 @@ export class ShellComponent implements OnInit {
         this.toast.info('Solicitação de edição recusada.');
       },
       error: (err) => this.toast.error(err.error?.message || 'Erro ao recusar edição.')
+    });
+  }
+
+  fecharAlertaSenha(): void {
+    if (this.naoMostrarNovamente()) {
+      this.salvandoAlertaSenha.set(true);
+      this.auth.ocultarAlertaTrocaSenha().subscribe({
+        next: () => {
+          this.salvandoAlertaSenha.set(false);
+          this.alertaAdiadoNestaSessao.set(true);
+          this.toast.info('Aviso ocultado. Você ainda pode trocar a senha a qualquer momento pelo botão de suporte.');
+        },
+        error: () => {
+          this.salvandoAlertaSenha.set(false);
+          this.alertaAdiadoNestaSessao.set(true);
+        }
+      });
+    } else {
+      this.alertaAdiadoNestaSessao.set(true);
+    }
+  }
+
+  trocarSenhaPeloAlerta(): void {
+    this.alertaErroSenha.set(null);
+    if (this.alertaNovaSenha().length < 6) {
+      this.alertaErroSenha.set('A nova senha deve ter pelo menos 6 caracteres.');
+      return;
+    }
+    if (this.alertaNovaSenha() !== this.alertaConfirmaSenha()) {
+      this.alertaErroSenha.set('A confirmação não confere com a nova senha.');
+      return;
+    }
+
+    this.salvandoAlertaSenha.set(true);
+    this.auth.alterarSenha(this.alertaSenhaAtual(), this.alertaNovaSenha()).subscribe({
+      next: () => {
+        this.salvandoAlertaSenha.set(false);
+        this.alertaSenhaAtual.set('');
+        this.alertaNovaSenha.set('');
+        this.alertaConfirmaSenha.set('');
+        this.alertaAdiadoNestaSessao.set(true);
+        this.toast.success('Senha atualizada com sucesso!');
+      },
+      error: (err) => {
+        this.salvandoAlertaSenha.set(false);
+        this.alertaErroSenha.set(err.error?.message || 'Não foi possível alterar a senha. Verifique sua senha atual.');
+      }
     });
   }
 }

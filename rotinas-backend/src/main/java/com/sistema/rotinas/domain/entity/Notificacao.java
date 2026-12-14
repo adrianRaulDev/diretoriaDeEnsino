@@ -28,6 +28,9 @@ public class Notificacao {
     @JoinColumn(name = "rotina_id")
     private RotinaSemanal rotina;
 
+    @Column(name = "recuperacao_senha_id")
+    private UUID recuperacaoSenhaId;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 40)
     private TipoNotificacao tipo;

@@ -1,11 +1,10 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { ThemeService } from '../../core/services/theme.service';
-import { CoordenacaoOpcaoDto, Funcao, Perfil } from '../../core/models/api.models';
 
 @Component({
   selector: 'app-login',
@@ -79,11 +78,11 @@ import { CoordenacaoOpcaoDto, Funcao, Perfil } from '../../core/models/api.model
 
           <div class="login-top-actions">
             <button type="button" class="btn-icon" (click)="theme.toggle()" [title]="theme.theme() === 'light' ? 'Modo escuro executivo' : 'Modo claro institucional'">
-            @if (theme.theme() === 'dark') {
-              <svg viewBox="0 0 24 24" class="ico"><path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0-5v3m0 14v3M4.22 5.64l2.12 2.12m11.32 11.31 2.12 2.12M2 12h3m14 0h3M4.22 18.36l2.12-2.12m11.32-11.31 2.12-2.12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
-            } @else {
-              <svg viewBox="0 0 24 24" class="ico"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-            }
+              @if (theme.theme() === 'dark') {
+                <svg viewBox="0 0 24 24" class="ico"><path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0-5v3m0 14v3M4.22 5.64l2.12 2.12m11.32 11.31 2.12 2.12M2 12h3m14 0h3M4.22 18.36l2.12-2.12m11.32-11.31 2.12-2.12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+              } @else {
+                <svg viewBox="0 0 24 24" class="ico"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+              }
             </button>
           </div>
         </div>
@@ -91,153 +90,130 @@ import { CoordenacaoOpcaoDto, Funcao, Perfil } from '../../core/models/api.model
         <div class="card login-card">
           <div class="login-card-header">
             <span class="eyebrow">ACESSO RESTRITO</span>
-            <h2>{{ aba() === 'LOGIN' ? 'Entrar no Sistema' : 'Solicitar Acesso' }}</h2>
+            <h2>Entrar no Sistema</h2>
             <p class="muted">
-              {{ aba() === 'LOGIN' ? 'Utilize seu e-mail institucional e senha.' : 'Preencha seus dados para análise do administrador.' }}
+              Utilize seu e-mail institucional e senha fornecidos pela administração.
             </p>
           </div>
 
-          <div class="segmented-control" role="tablist">
-            <button type="button" role="tab" [class.active]="aba() === 'LOGIN'" (click)="trocarAba('LOGIN')">Entrar</button>
-            <button type="button" role="tab" [class.active]="aba() === 'SOLICITAR'" (click)="trocarAba('SOLICITAR')">Solicitar Acesso</button>
-          </div>
+          <form [formGroup]="loginForm" (ngSubmit)="entrar()">
+            <div class="field">
+              <label>E-mail institucional</label>
+              <input type="email" formControlName="email" placeholder="usuario@rotinas.edu.br" autocomplete="email" />
+            </div>
 
-          @if (aba() === 'LOGIN') {
-            <form [formGroup]="loginForm" (ngSubmit)="entrar()">
-              <div class="field">
-                <label>E-mail institucional</label>
-                <input type="email" formControlName="email" placeholder="usuario@rotinas.edu.br" autocomplete="email" />
+            <div class="field">
+              <div class="label-row">
+                <label style="margin:0;">Senha</label>
+                <button type="button" class="btn-link" style="font-size:0.8rem;" (click)="abrirModalRecuperacao()">
+                  Esqueceu sua senha?
+                </button>
               </div>
+              <div class="password-input">
+                <input
+                  [type]="mostrarSenha() ? 'text' : 'password'"
+                  formControlName="senha"
+                  placeholder="••••••••"
+                  autocomplete="current-password"
+                />
+                <button type="button" class="btn-link toggle-pwd" (click)="mostrarSenha.set(!mostrarSenha())">
+                  {{ mostrarSenha() ? 'Ocultar' : 'Mostrar' }}
+                </button>
+              </div>
+            </div>
 
-              <div class="field">
-                <label>Senha</label>
-                <div class="password-input">
-                  <input
-                    [type]="mostrarSenha() ? 'text' : 'password'"
-                    formControlName="senha"
-                    placeholder="••••••••"
-                    autocomplete="current-password"
-                  />
-                  <button type="button" class="btn-link toggle-pwd" (click)="mostrarSenha.set(!mostrarSenha())">
-                    {{ mostrarSenha() ? 'Ocultar' : 'Mostrar' }}
-                  </button>
-                </div>
-              </div>
+            @if (erro()) {
+              <div class="alert alert-danger">{{ erro() }}</div>
+            }
 
-              @if (erro()) {
-                <div class="alert alert-danger">{{ erro() }}</div>
-              }
+            <button type="submit" class="btn-primary full btn-lg" [disabled]="carregando()">
+              {{ carregando() ? 'Autenticando...' : 'Entrar no Portal' }}
+            </button>
 
-              <button type="submit" class="btn-primary full btn-lg" [disabled]="carregando()">
-                {{ carregando() ? 'Autenticando...' : 'Entrar no Portal' }}
-              </button>
-            </form>
-          } @else {
-            <form [formGroup]="solicitacaoForm" (ngSubmit)="enviarSolicitacao()">
-              <div class="field">
-                <label>Nome completo *</label>
-                <input formControlName="nome" placeholder="Seu nome completo" />
-              </div>
-              <div class="field">
-                <label>E-mail institucional *</label>
-                <input type="email" formControlName="email" placeholder="seu.email@edu.br" />
-              </div>
-              <div class="field">
-                <label>Defina sua senha * (mín. 6 caracteres)</label>
-                <input type="password" formControlName="senha" placeholder="••••••••" />
-              </div>
-              <div class="field-row">
-                <div class="field">
-                  <label>Perfil *</label>
-                  <select formControlName="perfilSolicitado">
-                    <option value="SUPERVISOR">Supervisor / Coordenador</option>
-                    <option value="DIRETOR_ENSINO">Diretor(a) de Ensino</option>
-                  </select>
-                </div>
-                @if (solicitacaoForm.controls.perfilSolicitado.value === 'SUPERVISOR') {
-                  <div class="field">
-                    <label>Função *</label>
-                    <select formControlName="funcaoSolicitada">
-                      <option value="SUPERVISOR">Supervisor</option>
-                      <option value="COORDENADOR">Coordenador</option>
-                    </select>
-                  </div>
-                }
-              </div>
-              @if (solicitacaoForm.controls.perfilSolicitado.value === 'SUPERVISOR') {
-                <div class="field">
-                  <label>Coordenação</label>
-                  <select formControlName="coordenacaoId">
-                    <option value="">Selecione a coordenação...</option>
-                    @for (c of coordenacoes(); track c.id) {
-                      <option [value]="c.id">{{ c.nome }}</option>
-                    }
-                  </select>
-                </div>
-              }
-              <div class="field">
-                <label>Observação / Escolas que acompanha</label>
-                <textarea rows="2" formControlName="observacao" placeholder="Opcional: informe sua lotação ou escolas..."></textarea>
-              </div>
-
-              @if (erro()) {
-                <div class="alert alert-danger">{{ erro() }}</div>
-              }
-
-              <button type="submit" class="btn-primary full btn-lg" [disabled]="carregando() || solicitacaoForm.invalid">
-                {{ carregando() ? 'Enviando...' : 'Enviar Solicitação' }}
-              </button>
-            </form>
-          }
+            <p class="muted" style="margin:1rem 0 0;font-size:0.78rem;text-align:center;">
+              Ainda não possui acesso? Solicite o cadastro ao Administrador do sistema.
+            </p>
+          </form>
         </div>
       </section>
     </div>
+
+    <!-- Modal: Recuperação de Senha -->
+    @if (modalRecuperacaoAberto()) {
+      <div class="modal-backdrop" (click)="fecharModalRecuperacao()">
+        <div class="modal" style="max-width: 460px;" (click)="$event.stopPropagation()">
+          <div class="modal-header">
+            <div>
+              <span class="eyebrow">RECUPERAÇÃO DE ACESSO</span>
+              <h3>Esqueceu sua senha?</h3>
+            </div>
+            <button type="button" class="btn-ghost btn-sm" [disabled]="enviandoRecuperacao()" (click)="fecharModalRecuperacao()">
+              Fechar
+            </button>
+          </div>
+
+          <p class="muted" style="margin-top:0;font-size:0.88rem;">
+            Informe seu e-mail cadastrado. O pedido será enviado às notificações do <strong>Administrador</strong> para aprovação.
+            Quando aprovado, sua senha será redefinida para a senha padrão <strong>12345678</strong>.
+          </p>
+
+          <form [formGroup]="recuperacaoForm" (ngSubmit)="enviarRecuperacao()">
+            <div class="field">
+              <label>E-mail institucional *</label>
+              <input type="email" formControlName="email" placeholder="seu.email@rotinas.edu.br" autocomplete="email" />
+            </div>
+
+            <div class="field">
+              <label>Observação (opcional)</label>
+              <textarea
+                rows="2"
+                formControlName="observacao"
+                placeholder="Ex.: Esqueci minha senha pessoal ou troquei de dispositivo..."
+              ></textarea>
+            </div>
+
+            @if (erroRecuperacao()) {
+              <div class="alert alert-danger">{{ erroRecuperacao() }}</div>
+            }
+
+            <div class="modal-actions" style="justify-content:flex-end;">
+              <button type="button" class="btn-ghost" [disabled]="enviandoRecuperacao()" (click)="fecharModalRecuperacao()">
+                Cancelar
+              </button>
+              <button type="submit" class="btn-primary" [disabled]="recuperacaoForm.invalid || enviandoRecuperacao()">
+                {{ enviandoRecuperacao() ? 'Enviando...' : 'Solicitar Recuperação' }}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    }
   `
 })
-export class LoginComponent implements OnInit {
+export class LoginComponent {
   private fb = inject(FormBuilder);
   private auth = inject(AuthService);
   private router = inject(Router);
   private toast = inject(ToastService);
   theme = inject(ThemeService);
 
-  aba = signal<'LOGIN' | 'SOLICITAR'>('LOGIN');
   carregando = signal(false);
   mostrarSenha = signal(false);
   erro = signal<string | null>(null);
-  coordenacoes = signal<CoordenacaoOpcaoDto[]>([]);
+
+  modalRecuperacaoAberto = signal(false);
+  enviandoRecuperacao = signal(false);
+  erroRecuperacao = signal<string | null>(null);
 
   loginForm = this.fb.nonNullable.group({
     email: ['', [Validators.required, Validators.email]],
     senha: ['', Validators.required]
   });
 
-  solicitacaoForm = this.fb.nonNullable.group({
-    nome: ['', Validators.required],
+  recuperacaoForm = this.fb.nonNullable.group({
     email: ['', [Validators.required, Validators.email]],
-    senha: ['', [Validators.required, Validators.minLength(6)]],
-    perfilSolicitado: ['SUPERVISOR' as Perfil, Validators.required],
-    funcaoSolicitada: ['SUPERVISOR' as Funcao],
-    coordenacaoId: [''],
     observacao: ['']
   });
-
-  ngOnInit(): void {
-    this.auth.listarCoordenacoesPublicas().subscribe({
-      next: (list) => {
-        this.coordenacoes.set(list);
-        if (list.length > 0 && !this.solicitacaoForm.controls.coordenacaoId.value) {
-          this.solicitacaoForm.controls.coordenacaoId.setValue(list[0].id);
-        }
-      },
-      error: () => {}
-    });
-  }
-
-  trocarAba(nova: 'LOGIN' | 'SOLICITAR'): void {
-    this.aba.set(nova);
-    this.erro.set(null);
-  }
 
   entrar(): void {
     if (this.loginForm.invalid) {
@@ -262,34 +238,37 @@ export class LoginComponent implements OnInit {
     });
   }
 
-  enviarSolicitacao(): void {
-    if (this.solicitacaoForm.invalid) return;
-    this.carregando.set(true);
-    this.erro.set(null);
-    const v = this.solicitacaoForm.getRawValue();
+  abrirModalRecuperacao(): void {
+    this.erroRecuperacao.set(null);
+    const emailAtual = this.loginForm.controls.email.value.trim();
+    this.recuperacaoForm.reset({ email: emailAtual, observacao: '' });
+    this.modalRecuperacaoAberto.set(true);
+  }
 
-    this.auth.solicitarAcesso({
-      nome: v.nome,
-      email: v.email,
-      senha: v.senha,
-      perfilSolicitado: v.perfilSolicitado,
-      funcaoSolicitada: v.perfilSolicitado === 'SUPERVISOR' ? v.funcaoSolicitada : null,
-      coordenacaoId: v.perfilSolicitado === 'SUPERVISOR' && v.coordenacaoId ? v.coordenacaoId : null,
-      observacao: v.observacao
-    }).subscribe({
+  fecharModalRecuperacao(): void {
+    if (this.enviandoRecuperacao()) return;
+    this.modalRecuperacaoAberto.set(false);
+  }
+
+  enviarRecuperacao(): void {
+    if (this.recuperacaoForm.invalid) {
+      this.recuperacaoForm.markAllAsTouched();
+      return;
+    }
+
+    this.enviandoRecuperacao.set(true);
+    this.erroRecuperacao.set(null);
+    const { email, observacao } = this.recuperacaoForm.getRawValue();
+
+    this.auth.solicitarRecuperacaoSenha(email, observacao).subscribe({
       next: (res) => {
-        this.carregando.set(false);
+        this.enviandoRecuperacao.set(false);
+        this.modalRecuperacaoAberto.set(false);
         this.toast.success(res.message);
-        this.solicitacaoForm.reset({
-          perfilSolicitado: 'SUPERVISOR',
-          funcaoSolicitada: 'SUPERVISOR',
-          coordenacaoId: this.coordenacoes()[0]?.id ?? ''
-        });
-        this.aba.set('LOGIN');
       },
       error: (err) => {
-        this.carregando.set(false);
-        this.erro.set(err.error?.message || 'Erro ao registrar solicitação.');
+        this.enviandoRecuperacao.set(false);
+        this.erroRecuperacao.set(err.error?.message || 'Não foi possível registrar a solicitação.');
       }
     });
   }

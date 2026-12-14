@@ -5,9 +5,8 @@ import {
   CoordenacaoResponse,
   EscolaResponse,
   Funcao,
-  MailSettingsResponse,
   Perfil,
-  SolicitacaoAcessoResponse,
+  RecuperacaoSenhaResponse,
   UsuarioResponse
 } from '../models/api.models';
 
@@ -51,7 +50,7 @@ export class AdminService {
   criarUsuario(payload: {
     nome: string;
     email: string;
-    senha: string;
+    senha?: string | null;
     perfil: Perfil;
     funcao?: Funcao | null;
     coordenacaoId?: string | null;
@@ -100,38 +99,15 @@ export class AdminService {
     return this.http.delete<void>(`${this.base}/escolas/${escolaId}`);
   }
 
-  listarSolicitacoes() {
-    return this.http.get<SolicitacaoAcessoResponse[]>(`${this.base}/solicitacoes`);
+  listarRecuperacoesSenha() {
+    return this.http.get<RecuperacaoSenhaResponse[]>(`${this.base}/recuperacoes-senha`);
   }
 
-  aprovarSolicitacao(id: string, escolasIds: string[] = []) {
-    return this.http.post<UsuarioResponse>(`${this.base}/solicitacoes/${id}/aprovar`, { escolasIds });
+  aprovarRecuperacaoSenha(id: string) {
+    return this.http.post<RecuperacaoSenhaResponse>(`${this.base}/recuperacoes-senha/${id}/aprovar`, {});
   }
 
-  recusarSolicitacao(id: string, motivo?: string) {
-    return this.http.post<void>(`${this.base}/solicitacoes/${id}/recusar`, { motivo });
-  }
-
-  obterConfigEmail() {
-    return this.http.get<MailSettingsResponse>(`${this.base}/email`);
-  }
-
-  atualizarConfigEmail(payload: {
-    ativo: boolean;
-    host: string | null;
-    porta: number;
-    usuario: string | null;
-    senha: string | null;
-    remetenteEmail: string | null;
-    remetenteNome: string;
-    usarTls: boolean;
-    usarSsl: boolean;
-    appUrl: string | null;
-  }) {
-    return this.http.put<MailSettingsResponse>(`${this.base}/email`, payload);
-  }
-
-  testarEmail(destinatario: string) {
-    return this.http.post<{ message: string }>(`${this.base}/email/testar`, { destinatario });
+  recusarRecuperacaoSenha(id: string, motivo?: string) {
+    return this.http.post<void>(`${this.base}/recuperacoes-senha/${id}/recusar`, { motivo: motivo || null });
   }
 }

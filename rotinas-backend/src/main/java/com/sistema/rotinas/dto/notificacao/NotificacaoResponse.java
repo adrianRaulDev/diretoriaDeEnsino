@@ -8,6 +8,7 @@ import java.util.UUID;
 public record NotificacaoResponse(
     UUID id,
     UUID rotinaId,
+    UUID recuperacaoSenhaId,
     TipoNotificacao tipo,
     String mensagem,
     Boolean lida,

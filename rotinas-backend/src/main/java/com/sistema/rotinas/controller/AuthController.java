@@ -2,9 +2,9 @@ package com.sistema.rotinas.controller;
 
 import com.sistema.rotinas.domain.entity.Usuario;
 import com.sistema.rotinas.dto.auth.AlterarSenhaRequest;
+import com.sistema.rotinas.dto.auth.EsqueciSenhaRequest;
 import com.sistema.rotinas.dto.auth.LoginRequest;
 import com.sistema.rotinas.dto.auth.LoginResponse;
-import com.sistema.rotinas.dto.auth.SolicitacaoAcessoRequest;
 import com.sistema.rotinas.exception.BusinessException;
 import com.sistema.rotinas.repository.UsuarioRepository;
 import com.sistema.rotinas.security.JwtService;
@@ -52,15 +52,20 @@ public class AuthController {
             usuario.getPerfil(),
             usuario.getFuncao(),
             usuario.getCoordenacao() != null ? usuario.getCoordenacao().getId() : null,
-            usuario.getCoordenacaoNomeSeguro()
+            usuario.getCoordenacaoNomeSeguro(),
+            Boolean.TRUE.equals(usuario.getPrecisaTrocarSenha()),
+            Boolean.TRUE.equals(usuario.getOcultarAlertaTrocaSenha())
         ));
     }
 
-    @PostMapping("/solicitar-acesso")
-    public ResponseEntity<Map<String, String>> solicitarAcesso(@RequestBody @Valid SolicitacaoAcessoRequest request) {
-        adminService.registrarSolicitacaoAcesso(request);
+    @PostMapping("/esqueci-senha")
+    public ResponseEntity<Map<String, String>> esqueciSenha(@RequestBody @Valid EsqueciSenhaRequest request) {
+        adminService.solicitarRecuperacaoSenha(request);
         return ResponseEntity.status(HttpStatus.CREATED)
-            .body(Map.of("message", "Solicitação registrada! Aguarde a aprovação do administrador."));
+            .body(Map.of(
+                "message",
+                "Solicitação enviada ao administrador! Assim que aprovada, sua senha será redefinida para 12345678."
+            ));
     }
 
     @PatchMapping("/alterar-senha")
@@ -76,7 +81,19 @@ public class AuthController {
         }
 
         usuario.setSenhaHash(passwordEncoder.encode(request.novaSenha()));
+        usuario.setPrecisaTrocarSenha(false);
+        usuario.setOcultarAlertaTrocaSenha(false);
         usuarioRepository.save(usuario);
         return ResponseEntity.ok(Map.of("message", "Senha alterada com sucesso."));
+    }
+
+    @PatchMapping("/ocultar-alerta-senha")
+    public ResponseEntity<Void> ocultarAlertaTrocaSenha(@AuthenticationPrincipal Usuario principal) {
+        Usuario usuario = usuarioRepository.findById(principal.getId())
+            .orElseThrow(() -> new EntityNotFoundException("Usuário não encontrado."));
+
+        usuario.setOcultarAlertaTrocaSenha(true);
+        usuarioRepository.save(usuario);
+        return ResponseEntity.noContent().build();
     }
 }

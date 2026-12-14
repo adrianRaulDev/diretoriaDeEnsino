@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { CoordenacaoOpcaoDto, Funcao, LoginResponse, Perfil, PerfilOuRole } from '../models/api.models';
+import { LoginResponse, PerfilOuRole } from '../models/api.models';
 
 const STORAGE_KEY = 'rotinas_auth';
 
@@ -23,40 +23,61 @@ export class AuthService {
   readonly isGestorDiretoria = computed(
     () => this._user()?.perfil === 'ADMIN' || this._user()?.perfil === 'DIRETOR_ENSINO'
   );
+  readonly deveExibirAlertaSenha = computed(
+    () => !!this._user()?.precisaTrocarSenha && !this._user()?.ocultarAlertaTrocaSenha
+  );
 
   login(email: string, senha: string) {
     return this.http
       .post<LoginResponse>(`${environment.apiUrl}/auth/login`, { email, senha })
       .pipe(
         tap((res) => {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(res));
-          this._user.set(res);
+          this.salvarNoStorage(res);
         })
       );
   }
 
-  listarCoordenacoesPublicas() {
-    return this.http.get<CoordenacaoOpcaoDto[]>(`${environment.apiUrl}/public/coordenacoes`);
-  }
-
-  solicitarAcesso(payload: {
-    nome: string;
-    email: string;
-    senha: string;
-    perfilSolicitado: Perfil;
-    funcaoSolicitada?: Funcao | null;
-    coordenacaoId?: string | null;
-    divisaoSolicitada?: string | null;
-    observacao?: string;
-  }) {
-    return this.http.post<{ message: string }>(`${environment.apiUrl}/auth/solicitar-acesso`, payload);
+  solicitarRecuperacaoSenha(email: string, observacao?: string) {
+    return this.http.post<{ message: string }>(`${environment.apiUrl}/auth/esqueci-senha`, {
+      email,
+      observacao: observacao?.trim() || null
+    });
   }
 
   alterarSenha(senhaAtual: string, novaSenha: string) {
-    return this.http.patch<{ message: string }>(`${environment.apiUrl}/auth/alterar-senha`, {
-      senhaAtual,
-      novaSenha
-    });
+    return this.http
+      .patch<{ message: string }>(`${environment.apiUrl}/auth/alterar-senha`, {
+        senhaAtual,
+        novaSenha
+      })
+      .pipe(
+        tap(() => {
+          const atual = this._user();
+          if (atual) {
+            this.salvarNoStorage({
+              ...atual,
+              precisaTrocarSenha: false,
+              ocultarAlertaTrocaSenha: false
+            });
+          }
+        })
+      );
+  }
+
+  ocultarAlertaTrocaSenha() {
+    return this.http
+      .patch<void>(`${environment.apiUrl}/auth/ocultar-alerta-senha`, {})
+      .pipe(
+        tap(() => {
+          const atual = this._user();
+          if (atual) {
+            this.salvarNoStorage({
+              ...atual,
+              ocultarAlertaTrocaSenha: true
+            });
+          }
+        })
+      );
   }
 
   logout(): void {
@@ -82,6 +103,11 @@ export class AuthService {
       return '/dashboard';
     }
     return '/minha-rotina';
+  }
+
+  private salvarNoStorage(res: LoginResponse): void {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(res));
+    this._user.set(res);
   }
 
   private carregarDoStorage(): LoginResponse | null {

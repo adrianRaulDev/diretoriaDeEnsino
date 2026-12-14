@@ -158,18 +158,9 @@ public class CoordenacaoService {
             coordenacaoId
         );
 
-        // 3. Limpa vínculo (e texto legado divisao) dos usuários e solicitações pendentes para evitar rótulos fantasmas
+        // 3. Limpa vínculo (e texto legado divisao) dos usuários para evitar rótulos fantasmas
         executarLimpeza(
             "UPDATE usuarios SET coordenacao_id = NULL, divisao = NULL WHERE coordenacao_id = :cid",
-            coordenacaoId
-        );
-        executarLimpeza(
-            "UPDATE solicitacoes_acesso SET coordenacao_solicitada_id = NULL, divisao_solicitada = NULL "
-                + "WHERE coordenacao_solicitada_id = :cid AND status = 'PENDENTE'",
-            coordenacaoId
-        );
-        executarLimpeza(
-            "UPDATE solicitacoes_acesso SET coordenacao_solicitada_id = NULL WHERE coordenacao_solicitada_id = :cid",
             coordenacaoId
         );
 

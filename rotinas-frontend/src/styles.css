@@ -1926,3 +1926,15 @@ button:disabled { opacity: 0.48; cursor: not-allowed; }
   border: 1px solid var(--border);
   font-size: 0.88rem;
 }
+
+/* ============================================================================
+   v18: Link "Esqueceu sua senha?" alinhado ao rótulo da senha no Login
+   ============================================================================ */
+
+.label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+}
