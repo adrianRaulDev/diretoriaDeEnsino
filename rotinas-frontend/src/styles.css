@@ -1,4 +1,4 @@
-/* ============================================================================
+﻿/* ============================================================================
    Sistema de Design Institucional — Diretoria de Ensino
    Paleta Formal: Azul Institucional, Verde Esmeralda, Amarelo Âmbar e Laranja
    Tipografia: Plus Jakarta Sans (títulos/KPIs) + Inter (corpo/tabelas)
@@ -95,7 +95,7 @@
 
 html, body {
   max-width: 100%;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 body {
@@ -821,7 +821,7 @@ button:disabled { opacity: 0.48; cursor: not-allowed; }
 }
 
 .sidebar-footer {
-  padding: 0.9rem 1rem 1.1rem;
+  padding: 0.9rem 1rem 3.5rem;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 .sidebar-footer small { color: #94A3B8; font-size: 0.72rem; }
@@ -1790,3 +1790,4 @@ button:disabled { opacity: 0.48; cursor: not-allowed; }
     width: 100%;
   }
 }
+
