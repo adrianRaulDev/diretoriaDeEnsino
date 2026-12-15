@@ -9,7 +9,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal.component';
 import { RotinaHistoricoModalComponent } from '../../shared/rotina-historico-modal.component';
 import { ResumoEntregaSemanal, StatusRotina } from '../../core/models/api.models';
-import { formatarDataBr, obterSegundaFeira } from '../../core/utils/date.util';
+import { formatarDataBr } from '../../core/utils/date.util';
 
 @Component({
   selector: 'app-solicitacoes',
@@ -43,12 +43,33 @@ import { formatarDataBr, obterSegundaFeira } from '../../core/utils/date.util';
             }
           </select>
         }
-        <input
-          type="date"
-          class="date-compact"
-          [ngModel]="semana()"
-          (ngModelChange)="alterarSemana($event)"
-        />
+        <div class="week-nav">
+          <button
+            type="button"
+            class="btn-icon week-nav-btn"
+            (click)="navegarSemana(-7)"
+            title="Semana anterior"
+            aria-label="Semana anterior"
+          >
+            <svg viewBox="0 0 24 24" class="ico"><path d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>
+          </button>
+          <input
+            type="date"
+            class="date-compact"
+            [ngModel]="semana()"
+            (ngModelChange)="alterarSemana($event)"
+            aria-label="Selecionar semana"
+          />
+          <button
+            type="button"
+            class="btn-icon week-nav-btn"
+            (click)="navegarSemana(7)"
+            title="Próxima semana"
+            aria-label="Próxima semana"
+          >
+            <svg viewBox="0 0 24 24" class="ico"><path d="M8.59 16.59 10 18l6-6-6-6-1.41 1.41L13.17 12z"/></svg>
+          </button>
+        </div>
       </div>
     </div>
 
@@ -271,12 +292,17 @@ export class SolicitacoesComponent implements OnInit {
   );
 
   ngOnInit(): void {
-    this.carregar();
+    this.prefs.sincronizarSemanaInicial().subscribe(() => this.carregar());
   }
 
   alterarSemana(data: string): void {
     if (!data) return;
-    this.semana.set(obterSegundaFeira(data));
+    this.prefs.selecionarSemana(data);
+    this.carregar();
+  }
+
+  navegarSemana(deltaDias: number): void {
+    this.prefs.navegarSemana(deltaDias);
     this.carregar();
   }
 

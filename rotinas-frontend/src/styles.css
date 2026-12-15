@@ -1939,7 +1939,10 @@ button:disabled { opacity: 0.48; cursor: not-allowed; }
   margin-bottom: 0.35rem;
 }
 
-/* Fix: evita que selects com nomes longos estourem os cards */
+/* ============================================================================
+   v19: Fix selects longos + Navegador de Semana (< data >) e tag de período
+   ============================================================================ */
+
 .turnos-grid > *,
 .routine-summary-grid > *,
 .inline-form-grid > *,
@@ -1967,4 +1970,72 @@ select {
 .select-divisao,
 .inline-select {
   max-width: 240px;
+}
+
+.week-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+}
+
+.week-nav-full {
+  display: flex;
+  width: 100%;
+}
+
+.week-nav-full input[type="date"] {
+  flex: 1;
+  min-width: 0;
+}
+
+.week-nav-btn {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  flex-shrink: 0;
+  border-radius: 8px;
+}
+
+.week-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.15rem;
+}
+
+.subtitle-with-tag {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.week-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.52rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--surface-elevated);
+  color: var(--muted);
+  border: 1px solid var(--border-strong);
+  white-space: nowrap;
+}
+
+.week-tag.week-tag-active {
+  background: var(--primary-soft);
+  color: var(--primary);
+  border-color: var(--primary-border);
+}
+
+@media (max-width: 680px) {
+  .toolbar .week-nav {
+    width: 100%;
+  }
+  .toolbar .week-nav .date-compact {
+    flex: 1;
+    max-width: none;
+  }
 }

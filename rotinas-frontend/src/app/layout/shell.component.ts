@@ -232,7 +232,7 @@ import { NotificacaoResponse } from '../core/models/api.models';
                 </span>
               </span>
 
-              <button type="button" class="btn-ghost btn-sm" (click)="auth.logout()">Sair</button>
+              <button type="button" class="btn-ghost btn-sm" (click)="sair()">Sair</button>
             </div>
           </div>
         </header>
@@ -363,10 +363,17 @@ export class ShellComponent implements OnInit {
 
   private atualizarPendencias(): void {
     if (!this.auth.hasAnyRole(['ADMIN', 'DIRETOR_ENSINO', 'COORDENADOR'])) return;
-    this.dashboardService.obterResumoSemanal(this.prefs.semana()).subscribe({
-      next: (r) => this.prefs.aguardandoLiberacaoCount.set((r.aguardandoLiberacao ?? 0) + (r.aguardandoEdicao ?? 0)),
-      error: () => {}
+    this.prefs.sincronizarSemanaInicial().subscribe((sem) => {
+      this.dashboardService.obterResumoSemanal(sem).subscribe({
+        next: (r) => this.prefs.aguardandoLiberacaoCount.set((r.aguardandoLiberacao ?? 0) + (r.aguardandoEdicao ?? 0)),
+        error: () => {}
+      });
     });
+  }
+
+  sair(): void {
+    this.prefs.resetarSessao();
+    this.auth.logout();
   }
 
   iniciais(): string {

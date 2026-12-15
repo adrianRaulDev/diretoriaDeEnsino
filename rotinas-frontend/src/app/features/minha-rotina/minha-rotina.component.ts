@@ -16,6 +16,7 @@ import { DashboardService } from '../../core/services/dashboard.service';
 import { AuthService } from '../../core/services/auth.service';
 import { OfflineSyncService } from '../../core/services/offline-sync.service';
 import { ToastService } from '../../core/services/toast.service';
+import { AppPreferencesService } from '../../core/services/app-preferences.service';
 import { RotinaHistoricoModalComponent } from '../../shared/rotina-historico-modal.component';
 import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal.component';
 import {
@@ -87,12 +88,43 @@ interface DiaConfig {
       <section class="card routine-summary-grid">
         <div class="field" style="margin:0;">
           <label>Período / Semana</label>
-          <input
-            type="date"
-            [ngModel]="semanaSelecionada()"
-            (ngModelChange)="mudarSemana($event)"
-          />
-          <small class="muted">{{ formatarDataBr(r.dataInicioSemana) }} a {{ formatarDataBr(somarDias(r.dataInicioSemana, 4)) }}</small>
+          <div class="week-nav week-nav-full">
+            <button
+              type="button"
+              class="btn-icon week-nav-btn"
+              (click)="navegarSemana(-7)"
+              title="Semana anterior"
+              aria-label="Semana anterior"
+            >
+              <svg viewBox="0 0 24 24" class="ico"><path d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>
+            </button>
+            <input
+              type="date"
+              [ngModel]="semanaSelecionada()"
+              (ngModelChange)="mudarSemana($event)"
+              aria-label="Selecionar semana"
+            />
+            <button
+              type="button"
+              class="btn-icon week-nav-btn"
+              (click)="navegarSemana(7)"
+              title="Próxima semana"
+              aria-label="Próxima semana"
+            >
+              <svg viewBox="0 0 24 24" class="ico"><path d="M8.59 16.59 10 18l6-6-6-6-1.41 1.41L13.17 12z"/></svg>
+            </button>
+          </div>
+          <div class="week-meta-row">
+            <small class="muted">{{ formatarDataBr(r.dataInicioSemana) }} a {{ formatarDataBr(somarDias(r.dataInicioSemana, 4)) }}</small>
+            @if (relacaoSemana(); as rel) {
+              <span class="week-tag" [class.week-tag-active]="semanaSelecionada() === prefs.semanaPadrao()">{{ rel }}</span>
+            }
+            @if (semanaSelecionada() !== prefs.semanaPadrao()) {
+              <button type="button" class="btn-link" style="font-size:0.74rem;" (click)="irParaSemanaPadrao()">
+                Semana de entrega
+              </button>
+            }
+          </div>
         </div>
 
         <div class="field" style="margin:0;">
@@ -423,6 +455,7 @@ export class MinhaRotinaComponent implements OnInit {
   dashboardService = inject(DashboardService);
   private toast = inject(ToastService);
   auth = inject(AuthService);
+  prefs = inject(AppPreferencesService);
   sync = inject(OfflineSyncService);
 
   formatarDataBr = formatarDataBr;
@@ -461,7 +494,9 @@ export class MinhaRotinaComponent implements OnInit {
   pdfVisualizarId = signal<string | null>(null);
   pdfVisualizarNome = signal<string | null>(null);
 
-  entregue = computed(() => {
+  relacaoSemana = computed(() => this.prefs.descreverRelacaoSemana(this.semanaSelecionada()));
+
+    entregue = computed(() => {
     const st = this.rotina()?.status;
     return st === 'ENTREGUE_NO_PRAZO' || st === 'ENTREGUE_FORA_DO_PRAZO';
   });
@@ -494,15 +529,22 @@ export class MinhaRotinaComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    const semanaParam = this.route.snapshot.queryParamMap.get('semana');
-    if (semanaParam && /^\d{4}-\d{2}-\d{2}$/.test(semanaParam)) {
-      this.semanaSelecionada.set(obterSegundaFeira(semanaParam));
-    }
     this.rotinaService.listarMinhasEscolas().subscribe({
       next: (list) => this.escolas.set(list),
       error: () => {}
     });
-    this.carregarSemana();
+
+    const semanaParam = this.route.snapshot.queryParamMap.get('semana');
+    if (semanaParam && /^\d{4}-\d{2}-\d{2}$/.test(semanaParam)) {
+      this.semanaSelecionada.set(obterSegundaFeira(semanaParam));
+      this.carregarSemana();
+      return;
+    }
+
+    this.prefs.resolverSemanaPadrao().subscribe((semanaPadrao) => {
+      this.semanaSelecionada.set(semanaPadrao);
+      this.carregarSemana();
+    });
   }
 
   formatarTamanho(bytes?: number | null): string {
@@ -601,6 +643,16 @@ export class MinhaRotinaComponent implements OnInit {
   mudarSemana(data: string): void {
     if (!data) return;
     this.semanaSelecionada.set(obterSegundaFeira(data));
+    this.carregarSemana();
+  }
+
+  navegarSemana(deltaDias: number): void {
+    this.semanaSelecionada.set(somarDias(this.semanaSelecionada(), deltaDias));
+    this.carregarSemana();
+  }
+
+  irParaSemanaPadrao(): void {
+    this.semanaSelecionada.set(this.prefs.semanaPadrao());
     this.carregarSemana();
   }
 

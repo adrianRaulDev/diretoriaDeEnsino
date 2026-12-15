@@ -17,7 +17,7 @@ import {
   RotinaResponse,
   StatusRotina
 } from '../../core/models/api.models';
-import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/date.util';
+import { formatarDataBr, somarDias } from '../../core/utils/date.util';
 
 @Component({
   selector: 'app-dashboard',
@@ -46,22 +46,53 @@ import { formatarDataBr, obterSegundaFeira, somarDias } from '../../core/utils/d
               Entregas da Semana
             }
           </h2>
-          <p class="subtitle">
-            Semana de <strong>{{ formatarDataBr(semanaSelecionada()) }}</strong> a <strong>{{ formatarDataBr(sextaSemana()) }}</strong>
-            @if (blocoSelecionado(); as b) {
-              @if (b.coordenadorNome) { · Coordenador(a): <strong>{{ b.coordenadorNome }}</strong> }
+          <p class="subtitle subtitle-with-tag">
+            <span>
+              Semana de <strong>{{ formatarDataBr(semanaSelecionada()) }}</strong> a <strong>{{ formatarDataBr(sextaSemana()) }}</strong>
+              @if (blocoSelecionado(); as b) {
+                @if (b.coordenadorNome) { · Coordenador(a): <strong>{{ b.coordenadorNome }}</strong> }
+              }
+            </span>
+            @if (relacaoSemana(); as rel) {
+              <span class="week-tag" [class.week-tag-active]="semanaSelecionada() === prefs.semanaPadrao()">{{ rel }}</span>
+            }
+            @if (semanaSelecionada() !== prefs.semanaPadrao()) {
+              <button type="button" class="btn-link" style="font-size:0.8rem;" (click)="irParaSemanaPadrao()">
+                Ir para semana de entrega
+              </button>
             }
           </p>
         </div>
 
         <div class="toolbar">
-          <input
-            type="date"
-            class="date-compact"
-            [ngModel]="semanaSelecionada()"
-            (ngModelChange)="alterarSemana($event)"
-            title="Selecionar semana"
-          />
+          <div class="week-nav">
+            <button
+              type="button"
+              class="btn-icon week-nav-btn"
+              (click)="navegarSemana(-7)"
+              title="Semana anterior"
+              aria-label="Semana anterior"
+            >
+              <svg viewBox="0 0 24 24" class="ico"><path d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>
+            </button>
+            <input
+              type="date"
+              class="date-compact"
+              [ngModel]="semanaSelecionada()"
+              (ngModelChange)="alterarSemana($event)"
+              title="Selecionar semana"
+              aria-label="Selecionar semana"
+            />
+            <button
+              type="button"
+              class="btn-icon week-nav-btn"
+              (click)="navegarSemana(7)"
+              title="Próxima semana"
+              aria-label="Próxima semana"
+            >
+              <svg viewBox="0 0 24 24" class="ico"><path d="M8.59 16.59 10 18l6-6-6-6-1.41 1.41L13.17 12z"/></svg>
+            </button>
+          </div>
 
           @if (auth.isGestorDiretoria()) {
             <select
@@ -819,7 +850,7 @@ export class DashboardComponent implements OnInit {
   private rotinaService = inject(RotinaService);
   private coordenacaoService = inject(CoordenacaoService);
   auth = inject(AuthService);
-  private prefs = inject(AppPreferencesService);
+  prefs = inject(AppPreferencesService);
   private toast = inject(ToastService);
 
   formatarDataBr = formatarDataBr;
@@ -877,6 +908,7 @@ export class DashboardComponent implements OnInit {
   temScrollBlocos = signal(false);
 
   sextaSemana = computed(() => somarDias(this.semanaSelecionada(), 4));
+  relacaoSemana = computed(() => this.prefs.descreverRelacaoSemana(this.semanaSelecionada()));
   blocos = computed(() => this.resumo()?.blocos ?? []);
 
   blocosOrdenados = computed<BlocoCoordenacaoResumo[]>(() => {
@@ -1008,7 +1040,7 @@ export class DashboardComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    this.carregarResumo();
+    this.prefs.sincronizarSemanaInicial().subscribe(() => this.carregarResumo());
   }
 
   progressoBloco(b: BlocoCoordenacaoResumo): number {
@@ -1078,7 +1110,17 @@ export class DashboardComponent implements OnInit {
 
   alterarSemana(data: string): void {
     if (!data) return;
-    this.semanaSelecionada.set(obterSegundaFeira(data));
+    this.prefs.selecionarSemana(data);
+    this.carregarResumo();
+  }
+
+  navegarSemana(deltaDias: number): void {
+    this.prefs.navegarSemana(deltaDias);
+    this.carregarResumo();
+  }
+
+  irParaSemanaPadrao(): void {
+    this.prefs.voltarParaSemanaPadrao();
     this.carregarResumo();
   }
 
@@ -1278,7 +1320,9 @@ export class DashboardComponent implements OnInit {
         next: () => {
           this.salvandoPrazo.set(false);
           this.modalPrazoAberto.set(false);
+          this.prefs.atualizarDiaOffset(this.prazoDiaOffset());
           this.toast.success('Prazo semanal oficial atualizado!');
+          this.carregarResumo();
         },
         error: (err) => {
           this.salvandoPrazo.set(false);

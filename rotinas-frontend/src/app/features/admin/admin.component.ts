@@ -1209,6 +1209,7 @@ export class AdminComponent implements OnInit {
       .subscribe({
         next: () => {
           this.salvandoPrazo.set(false);
+          this.prefs.atualizarDiaOffset(this.prazoDiaOffset());
           this.toast.success('Prazo oficial e meta de visitas salvos!');
         },
         error: (err) => {

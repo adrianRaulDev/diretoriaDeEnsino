@@ -19,7 +19,7 @@ public class ConfiguracaoPrazoController {
     private final ConfiguracaoPrazoService service;
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'DIRETOR_ENSINO')")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<ConfiguracaoPrazoResponse> obter() {
         return ResponseEntity.ok(service.obterAtual());
     }
