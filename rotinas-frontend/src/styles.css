@@ -2039,3 +2039,56 @@ select {
     max-width: none;
   }
 }
+
+/* ============================================================================
+   v20: Dashboard Header alinhado no topo + Botão "Ações" no Toolbar
+   ============================================================================ */
+
+.dashboard-page-header {
+  align-items: center;
+}
+
+.page-header-title {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.dashboard-page-header .toolbar {
+  flex-shrink: 0;
+  margin-left: auto;
+  justify-content: flex-end;
+}
+
+.action-menu-trigger-primary {
+  min-width: 106px;
+  padding: 0.56rem 0.95rem;
+  font-size: 0.88rem;
+  justify-content: space-between;
+  height: 38px;
+}
+
+.action-menu-trigger-primary.is-open {
+  background: var(--primary-hover);
+  color: var(--primary-ink);
+  border-color: var(--primary-hover);
+}
+
+.bloco-card-footer .actions-col {
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 980px) {
+  .dashboard-page-header .toolbar {
+    margin-left: 0;
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 680px) {
+  .dashboard-page-header .toolbar app-action-menu,
+  .dashboard-page-header .toolbar .action-menu-root,
+  .dashboard-page-header .toolbar .action-menu-trigger-primary {
+    width: 100%;
+  }
+}

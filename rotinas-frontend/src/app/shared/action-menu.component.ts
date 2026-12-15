@@ -17,7 +17,7 @@ export interface ActionMenuItem {
     <div class="action-menu-root">
       <button
         type="button"
-        class="btn-xs btn-ghost action-menu-trigger"
+        [class]="variant() === 'primary' ? 'btn-primary action-menu-trigger action-menu-trigger-primary' : 'btn-xs btn-ghost action-menu-trigger'"
         [class.is-open]="open()"
         [disabled]="disabled() || items().length === 0"
         (click)="toggle($event)"
@@ -62,6 +62,7 @@ export interface ActionMenuItem {
 export class ActionMenuComponent {
   items = input.required<ActionMenuItem[]>();
   label = input<string>('Ações');
+  variant = input<'compact' | 'primary'>('compact');
   disabled = input<boolean>(false);
   action = output<string>();
 

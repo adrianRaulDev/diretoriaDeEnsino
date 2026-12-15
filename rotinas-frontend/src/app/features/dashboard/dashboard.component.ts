@@ -32,8 +32,8 @@ import { formatarDataBr, somarDias } from '../../core/utils/date.util';
   ],
   template: `
     <div class="no-print">
-      <div class="page-header">
-        <div>
+      <div class="page-header dashboard-page-header">
+        <div class="page-header-title">
           <span class="eyebrow">
             {{ auth.isCoordenador() ? 'PAINEL DA COORDENAÇÃO' : 'PAINEL DA DIRETORIA DE ENSINO' }}
           </span>
@@ -109,31 +109,14 @@ import { formatarDataBr, somarDias } from '../../core/utils/date.util';
               }
             </select>
 
-            <button type="button" class="btn-ghost" (click)="abrirConfigPrazo()" title="Configurar prazo oficial semanal">
-              <svg viewBox="0 0 24 24" class="ico"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"/></svg>
-              Prazo Oficial
-            </button>
           }
 
-          @if (auth.isCoordenador()) {
-            <button type="button" class="btn-ghost" (click)="abrirConfigPrazoInterno()" title="Configurar prazo interno dos supervisores">
-              <svg viewBox="0 0 24 24" class="ico"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"/></svg>
-              Prazo Interno
-            </button>
-
-            @if (minhaCoordenacaoBloco(); as meuBloco) {
-              @if (!meuBloco.blocoEnviado) {
-                <button type="button" class="btn-success" (click)="abrirModalEnviarBloco()">
-                  Enviar Bloco ao Diretor
-                </button>
-              }
-            }
-          }
-
-          <button type="button" class="btn-primary" (click)="modalGeralAberto.set(true)">
-            <svg viewBox="0 0 24 24" class="ico"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm4 18H6V4h7v5h5v11z"/></svg>
-            Relatório Consolidado
-          </button>
+          <app-action-menu
+            label="Ações"
+            variant="primary"
+            [items]="acoesCabecalho()"
+            (action)="executarAcaoCabecalho($event)"
+          />
         </div>
       </div>
 
@@ -909,6 +892,30 @@ export class DashboardComponent implements OnInit {
 
   sextaSemana = computed(() => somarDias(this.semanaSelecionada(), 4));
   relacaoSemana = computed(() => this.prefs.descreverRelacaoSemana(this.semanaSelecionada()));
+
+  acoesCabecalho = computed<ActionMenuItem[]>(() => {
+    const lista: ActionMenuItem[] = [];
+    if (this.auth.isGestorDiretoria()) {
+      lista.push({ id: 'prazo-oficial', label: 'Configurar Prazo Oficial' });
+    } else if (this.auth.isCoordenador()) {
+      lista.push({ id: 'prazo-interno', label: 'Configurar Prazo Interno' });
+    }
+
+    lista.push({ id: 'relatorio', label: 'Baixar Relatório Consolidado', tone: 'primary' });
+
+    if (this.auth.isCoordenador()) {
+      const meuBloco = this.minhaCoordenacaoBloco();
+      if (meuBloco && !meuBloco.blocoEnviado) {
+        lista.push({
+          id: 'enviar-bloco',
+          label: 'Enviar Bloco ao Diretor',
+          tone: 'success',
+          dividerBefore: true
+        });
+      }
+    }
+    return lista;
+  });
   blocos = computed(() => this.resumo()?.blocos ?? []);
 
   blocosOrdenados = computed<BlocoCoordenacaoResumo[]>(() => {
@@ -1041,6 +1048,23 @@ export class DashboardComponent implements OnInit {
 
   ngOnInit(): void {
     this.prefs.sincronizarSemanaInicial().subscribe(() => this.carregarResumo());
+  }
+
+  executarAcaoCabecalho(acaoId: string): void {
+    switch (acaoId) {
+      case 'prazo-oficial':
+        this.abrirConfigPrazo();
+        break;
+      case 'prazo-interno':
+        this.abrirConfigPrazoInterno();
+        break;
+      case 'relatorio':
+        this.modalGeralAberto.set(true);
+        break;
+      case 'enviar-bloco':
+        this.abrirModalEnviarBloco();
+        break;
+    }
   }
 
   progressoBloco(b: BlocoCoordenacaoResumo): number {
